@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-refine.md. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-refine.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   PLAN_EXPLORE_SKILL: plan-explore
@@ -16,6 +16,13 @@ env:
   MAX_SELF_QUESTIONS: "5"
   TRIVIAL_MARKER: "<!-- complexity: trivial -->"
   ESTIMATE_MARKER_PREFIX: "<!-- estimate: "
+  # The estimate people see comes from the profile's `estimation` block (001 FR-050, 007 FR-171);
+  # projection replaces these. Off, refine still sizes a story to decide a split, and writes no
+  # estimate line, marker or label.
+  ESTIMATION_ENABLED: "true"
+  ESTIMATION_SCALE: "1 2 3 5 8 13 21"
+  ESTIMATION_LABEL_PREFIX: "sp-"
+  ESTIMATION_UNIT_WORDING: "points (~N human days)"
   SPLIT_PARENT_PREFIX: "<!-- split-parent: "
   SPLIT_CHILDREN_PREFIX: "<!-- split-into: "
   SPLIT_THRESHOLD: "8"
@@ -218,6 +225,9 @@ jobs:
           REPO: ${{ github.repository }}
           PARENT: ${{ inputs.issue-number }}
           OUTCOME: ${{ needs.validate_output.outputs.outcome }}
+          ESTIMATION_ENABLED: ${{ env.ESTIMATION_ENABLED }}
+          ESTIMATION_SCALE: ${{ env.ESTIMATION_SCALE }}
+          ESTIMATION_LABEL_PREFIX: ${{ env.ESTIMATION_LABEL_PREFIX }}
         run: bash ./.github/actions/label-estimates/label-estimates.sh
       # safe_outputs writes the children with GITHUB_TOKEN, and a label applied by that token
       # raises no labeled event, so the router never sees a child and the split stalls with the
@@ -574,8 +584,8 @@ timeout-minutes: 40
 
 5. Load `@humanizer` and prepare the complete replacement issue body as valid Markdown.
 
-6. **Estimate the story in points.** Use the Fibonacci scale, where one point is roughly one
-   human day of work for a developer who knows this codebase. Estimate the whole story: code,
+6. **Size the story in points**, where one point is roughly one human day of work for a developer
+   who knows this codebase. Estimate the whole story: code,
    tests, and the edge cases the acceptance criteria imply.
 
    Judge by the shape of the diff the story will produce, not by how long it feels. The bands
@@ -625,16 +635,22 @@ timeout-minutes: 40
    single story and say so in one sentence in the body, under the estimate. An honest 8 is more
    useful than three fake threes that each break the build.
 
-8. **Record the estimate in every body you write**, parent and children alike, immediately below
-   the title line, as exactly these two lines:
+8. **Record the estimate only if estimation is on.** Estimation is `${{ env.ESTIMATION_ENABLED }}`.
+
+   If that is `true`, round your size to the nearest value on this scale:
+   `${{ env.ESTIMATION_SCALE }}`, and write it in every body you write, parent and children alike,
+   immediately below the title line, as exactly these two lines:
 
    ```
-   **Estimate:** N points (~N human days)
+   **Estimate:** N ${{ env.ESTIMATION_UNIT_WORDING }}
    ${{ env.ESTIMATE_MARKER_PREFIX }}N -->
    ```
 
    The visible line is for people and the marker is read by the workflow, which turns it into the
-   `sp-N` label. A body without the marker gets no estimate label at all.
+   `${{ env.ESTIMATION_LABEL_PREFIX }}N` label.
+
+   If it is not `true`, write no estimate line and no estimate marker: the size above is only for
+   your split decision.
 
 9. Decide exactly one outcome:
 

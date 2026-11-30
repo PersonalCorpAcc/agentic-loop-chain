@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -300,14 +300,34 @@ else
     # -e, because a pattern that starts with a dash is read as an option and the error
     # ("unknown option") does not mention the pattern at all.
     condition="$(grep -A 2 -F -e "- name: ${step}" "$MERGE_GATE_WORKER_MD" | grep -m1 -E '^ +if:' || true)"
+    # Since FR-175 the step runs on the conclude plan's word, and the plan's script asks the
+    # policy: every plan step is handed the subject's auto_merge, and the script makes nothing on
+    # the way to a merge true unless the base merges unattended (checked below the loop).
     case "$condition" in
-      *"auto_merge == 'true'"*) ;;
+      *"auto_merge == 'true'"* | *"steps.plan.outputs."*"== 'true'"* | *"steps.forge.outputs."*"== 'true'"* | *"steps.settle.outputs."*"== 'true'"*) ;;
       *)
         GATE_POLICY_OK=0
         echo "FAIL: the merge-gate step '${step}' does not ask whether this base merges unattended; a repository with auto-merge off would merge anyway" >&2
         ;;
     esac
   done
+  # The conclude plan (FR-175): handed the policy at every step that decides, and its script
+  # derives "unattended" from it and asks for review mode before a change request.
+  plan_script="${HERE}/../merge-gate/decide-gate-actions.sh"
+  if grep -qF "run: bash ./.github/actions/merge-gate/decide-gate-actions.sh" "$MERGE_GATE_WORKER_MD"; then
+    plans="$(grep -cF "run: bash ./.github/actions/merge-gate/decide-gate-actions.sh" "$MERGE_GATE_WORKER_MD")"
+    handed="$(grep -cF "AUTO_MERGE: \${{ needs.subject.outputs.auto_merge }}" "$MERGE_GATE_WORKER_MD")"
+    if [ "$handed" -lt "$plans" ]; then
+      GATE_POLICY_OK=0
+      echo "FAIL: a merge-gate plan step is not handed the subject's auto_merge (${handed} of ${plans})" >&2
+    fi
+    if ! [ -f "$plan_script" ] ||
+      ! grep -qF '[ "$outcome" = merge ] && [ "$auto" = true ] && unattended=true' "$plan_script" ||
+      ! grep -qF '[ "$mode" = review ] && [ "$outcome" = changes ] && request_review=true' "$plan_script"; then
+      GATE_POLICY_OK=0
+      echo "FAIL: merge-gate/decide-gate-actions.sh does not tie merging to the auto-merge policy and change requests to review mode" >&2
+    fi
+  fi
 
   # And the policy is answered from the profile rather than assumed.
   grep -q 'AUTO_MERGE_MODE: ' "$MERGE_GATE_WORKER_MD" ||
@@ -442,7 +462,8 @@ if [ -f "$MERGE_GATE_WORKER_MD" ]; then
   # In fix mode the change-request step stays installed, because conclude reads its outcome,
   # but it may only ever run under review: its guard names the mode.
   elif grep -qF -e "- name: Request the changes as a review" <<<"$gate_src" &&
-    ! grep -qF -e "if: env.GATE_MODE == 'review' && needs.validate_output.outputs.outcome == 'changes'" <<<"$gate_src"; then
+    ! grep -qF -e "if: env.GATE_MODE == 'review' && needs.validate_output.outputs.outcome == 'changes'" <<<"$gate_src" &&
+    ! grep -qF -e "if: steps.plan.outputs.request_review == 'true'" <<<"$gate_src"; then
     REVIEW_MODE_OK=0
     echo "FAIL: the merge gate is in fix mode and its change-request step is not guarded by review mode" >&2
   elif grep -qF -e "- name: Dismiss the gate's own change requests" <<<"$gate_src"; then
@@ -541,22 +562,19 @@ else
   [ "${#OUTCOME_REASONS[@]}" -gt 0 ] ||
     { OUTCOME_OK=0; echo "FAIL: could not read the reason enumeration from record-outcome.sh" >&2; }
 
-  # Every deterministic router job. A caller job (call-*) has no steps of its own; its
-  # worker records instead.
-  for job in runner-preflight authorize classify check-implement-pr dispatch-triage \
-    resolve-merge-base bot-approve detect-pr-conflicts reconcile-bot-pr-runs audit-close cleanup-artifacts validate ci-break; do
-    block="$(tr -d '\r' <"$ROUTER_YML" | sed -n "/^  ${job}:\$/,/^  [a-z][a-z0-9-]*:\$/p")"
-    [ -n "$block" ] || continue
-    # A step that runs a managed script says what it did there (FR-086), so the script is
-    # read as part of the job.
-    while IFS= read -r called; do
-      [ -f "${HERE}/../${called}" ] && block="${block}"$'\n'"$(tr -d '\r' <"${HERE}/../${called}")"
-    done < <(grep -oE 'bash \./\.github/actions/[A-Za-z0-9_./-]+\.sh' <<<"$block" | sed 's|^bash \./\.github/actions/||')
-    if ! grep -q 'record-outcome' <<<"$block" && ! grep -q 'outcome=' <<<"$block"; then
+  # Every deterministic router job, read from the router itself rather than a fixed list, which
+  # omitted five jobs added after it, one of which wrote nothing (FR-173, audit 30/11/2026). The
+  # same helper the package's own test runs, so the two checks cannot drift apart.
+  if silent="$(bash "${HERE}/../record-outcome/list-silent-jobs.sh" "$ROUTER_YML" "${HERE}/..")"; then
+    while IFS= read -r job; do
+      [ -n "$job" ] || continue
       OUTCOME_OK=0
       echo "FAIL: the ${job} job writes no outcome line, so a run in which it did nothing is indistinguishable from one in which it did something" >&2
-    fi
-  done
+    done <<<"$silent"
+  else
+    OUTCOME_OK=0
+    echo "FAIL: could not read the router's jobs to check that each writes an outcome line" >&2
+  fi
 
   # Every reason literal, wherever it is written, from the one list the package's own test also
   # reads (feature 007 QA-12: the two checks read different shapes and had drifted).
@@ -1118,8 +1136,13 @@ if [ "$BELT_LOCK_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); 
 # reads each, five seconds apart -- and a chain dispatches gates for pull requests built on
 # a tip that did not move (FR-037).
 RESCAN_OK=1
-if grep -q 'state=open&per_page=100' "$ROUTER_YML"; then
-  grep -q 'select(.user.type == "Bot" and .draft == false and .base.ref == env.MERGED_BASE)' "$ROUTER_YML" ||
+# The conflict sweep is a script the router's detect-pr-conflicts job runs (FR-174).
+CONFLICT_SH="${HERE}/../detect-pr-conflicts/detect-pr-conflicts.sh"
+if ! { [ -f "$CONFLICT_SH" ] && grep -q 'run: bash ./.github/actions/detect-pr-conflicts/detect-pr-conflicts.sh' "$ROUTER_YML"; }; then
+  RESCAN_OK=0; CONFLICT_SH=/dev/null; echo "FAIL: the router's detect-pr-conflicts job does not run the conflict sweep script" >&2
+fi
+if grep -q 'state=open&per_page=100' "$CONFLICT_SH"; then
+  grep -q 'select(.user.type == "Bot" and .draft == false and .base.ref == env.MERGED_BASE)' "$CONFLICT_SH" ||
     { RESCAN_OK=0; echo "FAIL: the conflict rescan does not filter by the branch that moved, so one merge rescans every open bot pull request" >&2; }
   grep -q 'MERGED_BASE: ${{ github.event.pull_request.base.ref }}' "$ROUTER_YML" ||
     { RESCAN_OK=0; echo "FAIL: the conflict rescan filters on MERGED_BASE but nothing sets it, so the filter matches nothing" >&2; }
@@ -1139,11 +1162,16 @@ if [ ! -f "$SWEEP_SH" ]; then
   BELT_OK=0; echo "FAIL: the merge-gate sweep script is not installed beside the router's actions" >&2
   SWEEP_SH=/dev/null
 fi
-if [ "$(grep -c '^ *\. "\$GITHUB_WORKSPACE/\.github/actions/merge-gate-sweep/merge-gate-sweep\.sh"$' "$ROUTER_YML")" -lt 2 ] ||
-  [ "$(grep -c 'ci="$(gate_ci "\$pr' "$ROUTER_YML")" -lt 2 ] ||
-  [ "$(grep -c 'dispatch_gate_if_due "\$pr' "$ROUTER_YML")" -lt 2 ]; then
-  BELT_OK=0; echo "FAIL: both dispatch paths must source the merge-gate sweep and decide through gate_ci and dispatch_gate_if_due" >&2
-fi
+# Both paths are scripts the router runs (FR-174): the conflict sweep and the belt's pull request
+# sweep. Each must be called, source the shared rules, and decide through them.
+for path_sh in detect-pr-conflicts/detect-pr-conflicts.sh reconcile/sweep-bot-pull-requests.sh; do
+  if ! grep -qF "bash ./.github/actions/${path_sh}" "$ROUTER_YML" ||
+    ! grep -qF '/../merge-gate-sweep/merge-gate-sweep.sh"' "${HERE}/../${path_sh}" ||
+    ! grep -q 'ci="$(gate_ci "\$pr' "${HERE}/../${path_sh}" ||
+    ! grep -q 'dispatch_gate_if_due "\$pr' "${HERE}/../${path_sh}"; then
+    BELT_OK=0; echo "FAIL: both dispatch paths must source the merge-gate sweep and decide through gate_ci and dispatch_gate_if_due (${path_sh})" >&2
+  fi
+done
 if ! grep -q 'agent-merge-gate-attempt' "$SWEEP_SH"; then
   BELT_OK=0; echo "FAIL: the merge-gate sweep never counts gate attempts" >&2
 fi
@@ -1507,12 +1535,22 @@ else
   FAIL=$((FAIL + 1))
   echo "FAIL: orphaned implement work is never restarted: restart-orphans.sh or its guarded call in the reconcile belt is missing" >&2
 fi
+# The held-for-blockers sweep reads its blockers with the shared script, which accepts a list
+# (FR-147) and a merge into the base branch (FR-151). It is a script of its own (FR-174).
+if grep -qF 'bash "$here/../check-implement-eligibility/open-blockers.sh" <<<"$body")' "${HERE}/../reconcile/restart-held-for-blockers.sh" 2>/dev/null; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: the held-for-blockers sweep does not read its blockers with the shared script, which accepts a list (FR-147) and a merge into the base branch (FR-151)" >&2
+fi
 # The review of 23/11/2026 (FR-133 to FR-142): each a way work stuck or looped on the forge.
 # Behaviour is tested in the package; these check an install is wired for each.
 MERGE_GATE_MD="${HERE}/../../workflows/agent-merge-gate.md"
 for check in \
   "ROUTE=refine ROUTE_LABEL=@@refine work nothing holds is never restarted (FR-140)" \
-  "bash ./.github/actions/retry-pending/release-stale-pending.sh ||@@a pending-pull-request label whose pull request closed is never released (FR-141)"   "bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||@@a parent whose children are all closed is never closed (FR-146)"   "bash ./.github/actions/check-implement-eligibility/open-blockers.sh <<<\"\$body\")@@the held-for-blockers sweep does not read its blockers with the shared script, which accepts a list (FR-147) and a merge into the base branch (FR-151)" \
+  "bash ./.github/actions/retry-pending/release-stale-pending.sh ||@@a pending-pull-request label whose pull request closed is never released (FR-141)"   "bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||@@a parent whose children are all closed is never closed (FR-146)"   "bash ./.github/actions/reconcile/release-stale-reservations.sh ||@@the stale reservation sweep is not run, or can end the whole belt (FR-134, FR-174)" \
+  "bash ./.github/actions/reconcile/restart-held-for-blockers.sh ||@@the held-for-blockers sweep is not run, or can end the whole belt (FR-134, FR-174)" \
+  "bash ./.github/actions/reconcile/sweep-bot-pull-requests.sh ||@@the bot pull request sweep is not run, or can end the whole belt (FR-134, FR-174)" \
   "group: reconcile-bot-pr-runs@@two reconcile belts can overlap and double every marker (FR-136)" \
   "run: bash ./.github/actions/open-ci-fix-issue/open-ci-fix-issue.sh@@a CI break on a stage branch or a promotion is never handed to implement (FR-153)" \
   "!contains(github.event.pull_request.body, '<!-- promotion-superseded-by:')@@a promotion a newer snapshot replaced holds every change it carried (FR-153)" \

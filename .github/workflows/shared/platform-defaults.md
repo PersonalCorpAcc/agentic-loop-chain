@@ -1,16 +1,15 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/platform-defaults.md. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/platform-defaults.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 description: Shared network and safe-output defaults for catalog agent workflows.
 
 network:
   allowed:
     - defaults
     - api.anthropic.com
-    - node
+    # A stack's ecosystem (node, go, dotnet) comes from its pack's import, which merges here; a
+    # Go repository no longer admits Node's or .NET's registries (001 FR-017, 007 FR-169).
     - github
-    - dotnet
     - fonts
-    - login.microsoftonline.com
 
 safe-outputs:
   threat-detection: false

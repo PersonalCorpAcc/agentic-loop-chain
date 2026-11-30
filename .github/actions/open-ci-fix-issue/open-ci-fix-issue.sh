@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/open-ci-fix-issue/open-ci-fix-issue.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/open-ci-fix-issue/open-ci-fix-issue.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # CI failed where no agent's own pull request will fix it: on a push to a stage branch, or on a
 # promotion or back-propagation pull request, which is a snapshot and is not changed in place.
@@ -50,8 +50,13 @@ fi
 # One fix at a time. A second break while one is open is almost always the same one seen from
 # another branch -- the push to dev, then the promotion carrying it -- and two agents fixing one
 # break produce two conflicting pull requests.
+# One open issue per broken branch, and only the App's own (FR-172): a break on test is not
+# fixed by the issue for dev, and a marker anyone types into an issue must not silence the route.
+BRANCH_MARKER="<!-- ci-break-branch: ${BRANCH} -->"
 open="$(gh api "repos/${REPO}/issues?state=open&per_page=100" --paginate \
-  --jq ".[] | select(.pull_request == null) | select((.body // \"\") | contains(\"${MARKER}\")) | .number")"
+  --jq ".[] | select(.pull_request == null)
+    | select((.user.login // \"\") == \"${BOT_LOGIN:-}\" or (.user.login // \"\") == \"github-actions[bot]\")
+    | select((.body // \"\") | contains(\"${MARKER}\") and contains(\"${BRANCH_MARKER}\")) | .number")"
 open="${open%%$'\n'*}"
 if [ -n "$open" ]; then
   finish no-action duplicate-in-flight "$open" "Issue #${open} is already fixing a CI break; not opening another for run ${RUN_ID}."
@@ -81,6 +86,7 @@ fi
 title="CI fails on ${BRANCH}: ${failed_jobs}"
 title="${title:0:200}"
 body="${MARKER}
+${BRANCH_MARKER}
 <!-- ci-break-run: ${RUN_ID} -->
 ## Problem
 

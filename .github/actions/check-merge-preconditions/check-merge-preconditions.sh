@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-merge-preconditions/check-merge-preconditions.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-merge-preconditions/check-merge-preconditions.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # What the forge says about this pull request before anything tries to merge it (FR-068).
 #
@@ -22,6 +22,12 @@
 # is GitHub's own documented pattern for a bot landing its own pull requests (D9). Everything
 # else stays a refusal, because every other state is a fact about the pull request rather
 # than about a rule somebody may satisfy.
+#
+# Two refusals guard what is merged rather than whether (FR-155). The head must still be
+# HEAD_SHA, the commit the gate assessed: a push since then is a change nobody assessed, and
+# reading the head again at merge time and passing it back compared the head with itself. And
+# `UNSTABLE` -- a check that is not required has failed -- is a refusal, not a merge: the gate's
+# verdict was given on CI it believed green.
 
 set -euo pipefail
 
@@ -43,6 +49,17 @@ case "$MERGE_METHOD" in
     exit 1
     ;;
 esac
+
+# No assessed head is not "any head": nothing is merged without one.
+if ! [[ "${HEAD_SHA:-}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+  {
+    echo "mergeable=false"
+    echo "deferrable=false"
+    echo "refusal=the gate has no record of which commit it assessed, and nothing is merged without one."
+  } >>"${GITHUB_OUTPUT:-/dev/stdout}"
+  echo "PR #${PR_NUMBER} will not be merged: no assessed head was given ('${HEAD_SHA:-}')."
+  exit 0
+fi
 
 refuse() {
   {
@@ -69,12 +86,20 @@ defer() {
 # opened recently answers UNKNOWN while it works the answer out in the background. Asking
 # once and believing the answer is how "not conflicting" is reported for exactly the pull
 # requests that are: the router learned this twice in production.
+# The head is read in the same call, so the state and the head describe one commit.
 state="UNKNOWN"
+head=""
 for _ in 1 2 3 4 5 6; do
-  state="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeStateStatus --jq '.mergeStateStatus' 2>/dev/null || echo UNKNOWN)"
+  read -r state head < <(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeStateStatus,headRefOid \
+    --jq '.mergeStateStatus + " " + .headRefOid' 2>/dev/null || echo UNKNOWN) || true
+  state="${state:-UNKNOWN}"
   [ "$state" = "UNKNOWN" ] || break
-  sleep 5
+  sleep "${MERGEABLE_POLL_SECONDS:-5}"
 done
+
+if [ "$state" != "UNKNOWN" ] && [ "${head,,}" != "${HEAD_SHA,,}" ]; then
+  refuse "its head moved to ${head:-an unreadable commit} after the gate assessed ${HEAD_SHA}, so what would be merged is a change nobody assessed."
+fi
 
 case "$state" in
   DIRTY)
@@ -88,6 +113,9 @@ case "$state" in
     # refused" would be untrue. A required review that a person has not given yet is the
     # repository working as its owner configured it.
     defer "a repository rule is holding it -- a required review or a required check is outstanding. The gate marks it ready and the forge merges it when the rule is satisfied; it is never merged past a rule."
+    ;;
+  UNSTABLE)
+    refuse "a check that is not required has failed on it, and the gate does not merge over a red check, required or not."
     ;;
   BEHIND)
     refuse "the base has moved and this repository requires branches to be up to date. Under a chain every branch is structurally behind its base and nothing here rebases to catch up, so that setting belongs off on the stages."
