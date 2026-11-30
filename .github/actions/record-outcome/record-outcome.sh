@@ -58,6 +58,12 @@ readonly REASONS=(
   # Every stage carries the content of the ones after it, so there is nothing to carry back
   # down the chain (FR-079).
   stages-aligned
+  # CI's report of a break on a stage branch or a promotion (FR-153): an implement issue was
+  # opened for it, or the run had not failed or its branch was green again by the time it was
+  # read, or the route itself could not finish.
+  fix-requested
+  ci-recovered
+  ci-break-failed
   # A human is needed, or the machinery could not proceed.
   conflict-handed-off
   review-requested
