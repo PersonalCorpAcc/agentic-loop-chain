@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "timestamp": "2026-11-30T16:43:48Z",
+      "issue": 278,
+      "title": "[canary] Daily cycle, run 46366824764",
+      "summary": "Canary: add run-46366824764 marker file",
+      "commit": "06f2ab6"
+    },
+    {
       "timestamp": "2026-11-30T16:37:47Z",
       "issue": 275,
       "title": "[canary] Daily cycle, run 46233774982",
