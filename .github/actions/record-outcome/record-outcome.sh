@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -55,6 +55,9 @@ readonly REASONS=(
   duplicate-in-flight
   clear-to-proceed
   nothing-to-sweep
+  # The reconcile belt started recently or is waiting or running, so the router run that looked
+  # left it alone (FR-138, FR-173).
+  belt-recent
   # Every stage carries the content of the ones after it, so there is nothing to carry back
   # down the chain (FR-079).
   stages-aligned
@@ -64,6 +67,12 @@ readonly REASONS=(
   fix-requested
   ci-recovered
   ci-break-failed
+  # The forge refused a workflow dispatch this job asked for; the next run tries again (FR-173).
+  dispatch-refused
+  # The promotion route stopped on an error before it could say what it moved (FR-055, FR-058).
+  # Written inside an expression, which the route matrix could not see until 30/11/2026, so the
+  # step that should have said "failed" failed instead (FR-161).
+  promotion-failed
   # A human is needed, or the machinery could not proceed.
   conflict-handed-off
   review-requested
@@ -83,12 +92,15 @@ readonly REASONS=(
   # `timed-out` after an hour of polling an answer that was never coming (007 APP-03, QA-10);
   # an expired key on the canary in 2026 looked like a quiet day for two months.
   credential-refused
+  # The model credential is accepted and its account will not pay for a run: the validate
+  # route's credit probe (FR-161; the same expression blindness as promotion-failed).
+  no-model-credit
   rate-limited
   budget-exhausted
   egress-blocked
   runner-offline
-  # The runner preflight's own two, which it writes inline: it runs before anything is
-  # checked out, so it cannot call a local action.
+  # The runner preflight's own two. It checks out this action beside its own script and writes
+  # through it, so runner-offline is an annotation like every other outcome (FR-173).
   runners-online
   runner-unverifiable
   # The worker's activation failed, so no agent ran and no later job could release the issue

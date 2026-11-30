@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/ci/app-ci-node-app.yml. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/ci/app-ci-node-app.yml. Profile digest: 17f1b2cbe614. Template digest: 5efb12b7b466. Update with `workflows update --force`; consumer edits may be overwritten.
 name: "CI"
 
 # A single Node application: install, lint, build, test. The other node template
@@ -100,9 +100,15 @@ jobs:
           echo "Every required job succeeded."
 
   # A bot pull request is opened with GITHUB_TOKEN, and GitHub delivers no workflow_run event
-  # for the CI runs that follow. The router's CI-completion route never sees them, so this job
-  # hands the verdict over from inside CI. workflow_dispatch is one of the two events
-  # GITHUB_TOKEN may raise, so no App token is needed here.
+  # for the CI runs that follow (the run's actor is the bot). The router's CI-completion route
+  # never sees them, so this job hands the verdict over from inside CI. workflow_dispatch is
+  # one of the two events GITHUB_TOKEN may raise, so no App token is needed here, and the
+  # router treats a dispatch as trusted. Human pull requests are left to the workflow_run
+  # route, which does fire for them. The reconcile belt remains the hourly fallback.
+  #
+  # If a deploy pipeline calls this workflow with `uses:`, that caller must also grant
+  # `actions: write`. A called workflow may not request a scope its caller withheld, and the
+  # whole run fails to start with zero jobs and no annotation when it does.
   dispatch-merge-gate:
     name: Dispatch merge gate
     needs: [test]
@@ -118,6 +124,8 @@ jobs:
       contents: read
       actions: write
     steps:
+      # The hand-off lives in one composite action shared by every CI template (FR-014). A
+      # composite has no needs context, so the verdict's inputs are computed here and passed in.
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,6 +136,10 @@ jobs:
           results: ${{ join(needs.*.result, ' ') }}
           pr-number: ${{ github.event.pull_request.number }}
           run-id: ${{ github.run_id }}
+          # The repository default branch, deliberately, and not the profile's branch point: a
+          # dispatch runs the workflow file at the ref it names, and every event-triggered run
+          # executes the default-branch copy, so a dispatch at `cutFrom` would run whatever
+          # router that branch happens to hold. Under a chain that is a stale one (FR-025).
           ref: ${{ github.event.repository.default_branch }}
           token: ${{ github.token }}
 

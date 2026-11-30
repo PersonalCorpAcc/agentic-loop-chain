@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/action.yml. Profile digest: 971155b21f32. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/action.yml. Profile digest: 17f1b2cbe614. Update with workflows update --force; consumer edits may be overwritten.
 name: Classify route
 description: Classify the triggering event into exactly one route, and resolve the issue a gated pull request closes.
 inputs:
@@ -99,8 +99,13 @@ runs:
         route="$(sed -n 's/^route=//p' "$RUNNER_TEMP/route.env")"
         reason="$(sed -n 's/^error=//p' "$RUNNER_TEMP/route.env")"
 
+        # Why no route, as a sentence beside the outcome line and not a second annotation: the
+        # classify job's record-outcome step writes this run's one `outcome= route= subject=
+        # reason=no-route` line, and a free-text notice here was an outcome outside the grammar
+        # that a collector would count twice or not at all (FR-173). The why is also the `error`
+        # output, for the job to carry.
         if [ "$route" = "none" ] && [ -n "$reason" ]; then
-          echo "::notice::No route for this event: $reason"
+          echo "No route for this event: $reason" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
         fi
 
     - name: Resolve the issue the pull request closes

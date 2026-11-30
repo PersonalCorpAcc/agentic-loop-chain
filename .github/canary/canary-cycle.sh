@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.sh. Profile digest: 17f1b2cbe614. Template digest: 94051a0e169e. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # One canary cycle: a fixed trivial change, carried by the loop from an issue to the stage
 # that closes it, with every hop asserted against what the profile says should happen
@@ -17,6 +17,12 @@
 # shellcheck disable=SC2329
 
 set -euo pipefail
+# The fence-aware marker reader (FR-157): installed beside the loop's actions, or in the source tree.
+for markers_lib in "$(dirname "${BASH_SOURCE[0]}")/../actions/markers/markers.sh" "$(dirname "${BASH_SOURCE[0]}")/../../actions/markers/markers.sh"; do
+  # shellcheck source=/dev/null
+  if [ -f "$markers_lib" ]; then source "$markers_lib"; break; fi
+done
+: "${MARKERS_JQ:?canary-cycle: the marker library was not found}"
 
 : "${REPO:?canary-cycle: REPO is required}"
 : "${GH_TOKEN:?canary-cycle: GH_TOKEN (the App token) is required}"
@@ -173,7 +179,7 @@ issue_closed() { [ "$(gh issue view "$1" --repo "$REPO" --json state --jq .state
 only_canary_issues() {
   local pr="$1" body issues number title
   body="$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"
-  issues="$(grep -oE '<!-- implement-issue: [0-9]+ -->' <<<"$body" | grep -oE '[0-9]+' || true)"
+  issues="$(marker_values implement-issue <<<"$body" | grep -xE '[0-9]+' || true)"
   [ -n "$issues" ] || return 1
   for number in $issues; do
     title="$(gh issue view "$number" --repo "$REPO" --json title --jq .title)"
@@ -320,7 +326,7 @@ for index in "${!stages[@]}"; do
     promotion() {
       local found
       found="$(gh pr list --repo "$REPO" --state all --base "$stage" --limit 30 --json number,body \
-        --jq "[.[] | select((.body // \"\") | contains(\"<!-- implement-issue: ${issue} -->\"))][0].number // empty")"
+        --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | marker_has(\"implement-issue\"; \"${issue}\"))][0].number // empty")"
       if [ -n "$found" ]; then
         printf '%s\n' "$found"
         return 0

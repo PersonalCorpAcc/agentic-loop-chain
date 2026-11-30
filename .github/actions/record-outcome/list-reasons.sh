@@ -33,4 +33,13 @@ yaml_files=("${ACTIONS}"/*/*.yml "${WORKFLOWS}"/*.yml "${WORKFLOWS}"/*.md)
     grep -hoE '^[[:space:]]+reason: [a-z][a-z-]+[[:space:]]*$' "${yaml_files[@]}" 2>/dev/null |
       sed -E 's/^[[:space:]]+reason: //; s/[[:space:]]+$//' || true
   fi
+  # Or as an expression that chooses one: `reason: ${{ a == 'x' && 'code' || 'other' }}`. Every
+  # quoted literal in it is a reason it may write, except the operands of a comparison, which are
+  # values it reads. Two reasons were written only this way and were missing from the list, so the
+  # step failed on exactly the runs that failed (FR-161, 30/11/2026).
+  if [ "${#yaml_files[@]}" -gt 0 ]; then
+    grep -hE '^[[:space:]]+reason: "?[$][{][{]' "${yaml_files[@]}" 2>/dev/null |
+      sed -E "s/(==|!=)[[:space:]]*'[^']*'//g; s/'[^']*'[[:space:]]*(==|!=)//g" |
+      grep -oE "'[a-z][a-z-]*'" | tr -d "'" || true
+  fi
 } | tr -d '\r' | sort -u
