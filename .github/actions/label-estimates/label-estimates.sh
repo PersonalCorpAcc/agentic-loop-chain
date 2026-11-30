@@ -12,6 +12,8 @@
 # Environment: GH_TOKEN, REPO, PARENT (the refined issue), OUTCOME (`complete` or `split`).
 
 set -euo pipefail
+# The App as gh names an issue's author: app/<slug>, without the [bot] suffix.
+loop_app="${BOT_LOGIN:-}"; loop_app="app/${loop_app%\[bot\]}"
 
 # The profile's scheme (001 FR-050, 007 FR-171): off, no label; on, its scale and its prefix.
 if [ "${ESTIMATION_ENABLED:-false}" != true ]; then
@@ -52,12 +54,14 @@ label_one "$PARENT"
 # safe_outputs links every child as a sub-issue of the parent, and the tool writes that link
 # rather than the agent, so it is there even when the body marker the agent was asked for is
 # missing, which is the usual case. The marker search stays as a fallback.
+# The fallback trusts only children this loop created: refine's safe outputs (the workflow token)
+# or the App (007 FR-002, T093). Anyone can type a split-parent marker into an issue.
 list_children() {
   local found
   found=$(gh api "repos/$REPO/issues/$PARENT/sub_issues" --jq '.[].number' 2>/dev/null || true)
   if [ -z "$found" ]; then
     found=$(gh issue list --repo "$REPO" --state open --limit 50 \
-      --search "\"<!-- split-parent: ${PARENT} -->\" in:body" --json number --jq '.[].number' || true)
+      --search "\"<!-- split-parent: ${PARENT} -->\" in:body" --json number,author       --jq ".[] | select(.author.login == \"app/github-actions\" or .author.login == \"${loop_app}\") | .number" || true)
   fi
   printf '%s\n' "$found"
 }
