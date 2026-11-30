@@ -8,9 +8,13 @@
 
 set -euo pipefail
 
+# GitHub's runs list stopped returning runs that wait for approval to any filtered query --
+# status=action_required, branch=, event=, head_sha= all answer nothing for them -- while the
+# unfiltered list still shows them (chain #299, 30/11/2026: the belt never approved its CI). So the
+# recent runs are read unfiltered and selected here.
 mapfile -t run_ids < <(
-  gh api "repos/$REPO/actions/runs?status=action_required&branch=$BRANCH" \
-    --jq '.workflow_runs[].id'
+  gh api "repos/$REPO/actions/runs?per_page=100" \
+    --jq ".workflow_runs[] | select(.conclusion == \"action_required\" and .head_branch == \"${BRANCH}\") | .id"
 )
 
 echo "approved=${#run_ids[@]}" >> "$GITHUB_OUTPUT"
