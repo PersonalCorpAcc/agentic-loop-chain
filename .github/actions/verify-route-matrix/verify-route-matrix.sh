@@ -226,6 +226,13 @@ assert_route "reconcile-bot-pr-runs dispatch needs no numbers" reconcile-bot-pr-
   EVENT=workflow_dispatch OPERATION=reconcile-bot-pr-runs
 assert_route "an unknown operation routes nowhere" none \
   EVENT=workflow_dispatch OPERATION=deploy-everything
+# CI's own report of a break no agent's pull request will fix (FR-153).
+assert_route "a ci-break dispatch with a run routes to ci-break" ci-break \
+  EVENT=workflow_dispatch OPERATION=ci-break INPUT_CI_RUN_ID=77
+assert "a ci-break dispatch carries its run" 77 \
+  "$(route_field ci-run-id EVENT=workflow_dispatch OPERATION=ci-break INPUT_CI_RUN_ID=77)"
+assert_route "a ci-break dispatch without a run routes nowhere" none \
+  EVENT=workflow_dispatch OPERATION=ci-break
 assert "a scheduled audit reports its trigger kind" scheduled \
   "$(route_field trigger-kind EVENT=schedule "SCHEDULE=17 1 * * 1")"
 
@@ -537,7 +544,7 @@ else
   # Every deterministic router job. A caller job (call-*) has no steps of its own; its
   # worker records instead.
   for job in runner-preflight authorize classify check-implement-pr dispatch-triage \
-    resolve-merge-base bot-approve detect-pr-conflicts reconcile-bot-pr-runs audit-close cleanup-artifacts validate; do
+    resolve-merge-base bot-approve detect-pr-conflicts reconcile-bot-pr-runs audit-close cleanup-artifacts validate ci-break; do
     block="$(tr -d '\r' <"$ROUTER_YML" | sed -n "/^  ${job}:\$/,/^  [a-z][a-z0-9-]*:\$/p")"
     [ -n "$block" ] || continue
     # A step that runs a managed script says what it did there (FR-086), so the script is
@@ -1370,7 +1377,7 @@ if [ -f "${HERE}/../../workflows/agent-triage.md" ]; then
 fi
 
 for route in refine implement triage apply-review merge-gate audit bot-approve \
-  audit-close cleanup-artifacts reconcile-bot-pr-runs validate release; do
+  audit-close cleanup-artifacts reconcile-bot-pr-runs validate release ci-break; do
   if grep -q "route == '${route}'" "$ROUTER_YML"; then
     PASS=$((PASS + 1))
   else
@@ -1507,6 +1514,8 @@ for check in \
   "ROUTE=refine ROUTE_LABEL=@@refine work nothing holds is never restarted (FR-140)" \
   "bash ./.github/actions/retry-pending/release-stale-pending.sh ||@@a pending-pull-request label whose pull request closed is never released (FR-141)"   "bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||@@a parent whose children are all closed is never closed (FR-146)"   "bash ./.github/actions/check-implement-eligibility/open-blockers.sh <<<\"\$body\")@@the held-for-blockers sweep does not read its blockers with the shared script, which accepts a list (FR-147) and a merge into the base branch (FR-151)" \
   "group: reconcile-bot-pr-runs@@two reconcile belts can overlap and double every marker (FR-136)" \
+  "run: bash ./.github/actions/open-ci-fix-issue/open-ci-fix-issue.sh@@a CI break on a stage branch or a promotion is never handed to implement (FR-153)" \
+  "!contains(github.event.pull_request.body, '<!-- promotion-superseded-by:')@@a promotion a newer snapshot replaced holds every change it carried (FR-153)" \
   "run: bash ./.github/actions/nudge-reconcile/nudge-reconcile.sh@@no router run starts the reconcile belt when the schedule is dropped (FR-138)" \
   "          - retriage@@the mode input refuses retriage, so an outside collaborator's reply is lost with a 422 (FR-137)" \
   "bash ./.github/actions/retry-pending/retry-pending.sh ||@@the retry sweep can end the whole belt (FR-134)"; do

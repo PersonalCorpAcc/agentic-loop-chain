@@ -1,0 +1,65 @@
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/dispatch-ci-break/action.yml. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+name: Dispatch a CI break
+description: >-
+  Hand a failed CI run that no agent's own pull request will fix to the router, which opens one
+  implement issue for it (FR-153): a push to a stage branch, or a promotion or back-propagation
+  pull request, which is a snapshot and is not changed in place. Dispatched from inside CI for
+  the same reason as the merge gate's: GitHub delivers no workflow_run event for a run a bot
+  started, and workflow_dispatch is one of the events GITHUB_TOKEN may raise. A cancelled run
+  is a superseded one and dispatches nothing.
+inputs:
+  results:
+    description: >-
+      The results of every job the verdict depends on, space-separated, from the calling job's
+      join(needs.*.result, ' '). Only a failure or a time-out dispatches.
+    required: true
+  branch:
+    description: Where CI failed. The pushed branch, or the pull request's base.
+    required: true
+  pr-number:
+    description: The pull request CI failed on, when it was one.
+    required: false
+    default: ''
+  run-id:
+    description: This CI run, which the router re-reads and quotes.
+    required: true
+  ref:
+    description: >-
+      The ref the router is dispatched at: the repository default branch, whose router is the
+      installed one.
+    required: true
+  token:
+    description: A token that may dispatch workflows. GITHUB_TOKEN is enough.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Dispatch the break to the router
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ inputs.ref }}
+        BRANCH: ${{ inputs.branch }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        RUN_ID: ${{ inputs.run-id }}
+        RESULTS: ${{ inputs.results }}
+      run: |
+        set -euo pipefail
+        failed=false
+        for result in $RESULTS; do
+          case "$result" in
+            failure | timed_out) failed=true ;;
+          esac
+        done
+        if [ "$failed" != true ]; then
+          echo "CI did not fail ($RESULTS); nothing to hand over."
+          exit 0
+        fi
+        args=(-f operation=ci-break -f base-branch="$BRANCH" -f ci-run-id="$RUN_ID")
+        [ -z "$PR_NUMBER" ] || args+=(-f pr-number="$PR_NUMBER")
+        echo "Handing the CI break on $BRANCH (run $RUN_ID) to the router."
+        # A dispatch that is refused must not turn CI's own verdict into a second failure;
+        # the heartbeat reports a red stage branch either way (FR-154).
+        gh workflow run work-router.yml --repo "$REPO" --ref "$REF" "${args[@]}" ||
+          echo "::warning::The router refused the CI-break dispatch; the break is not being fixed by the loop."
