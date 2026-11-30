@@ -16,6 +16,15 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/../merge-gate-sweep/merge-gate-sweep.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../merge-gate-sweep/merge-gate-sweep.sh"
 
+# GitHub's runs list stopped returning runs that wait for approval to any filtered query --
+# status=action_required, branch=, event=, head_sha= all answer nothing for them -- while the
+# unfiltered list still shows them (chain #299, 30/11/2026: the belt never approved its CI). So the
+# recent runs are read unfiltered and selected here.
+# Read once per sweep: run id and branch of every CI run waiting for approval.
+waiting="$(gh api "repos/$REPO/actions/runs?per_page=100" \
+  --jq '.workflow_runs[] | select(.conclusion == "action_required" and .event == "pull_request" and .name == env.CI_WORKFLOW_NAME) | [.id, .head_branch] | @tsv' 2>/dev/null)" ||
+  { echo "::warning::Could not list the runs waiting for approval; the next sweep will try again."; waiting=""; }
+
 gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
   jq -r --arg repo "$REPO" --arg app "$BOT_LOGIN" '
     .[]
@@ -27,13 +36,7 @@ gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
     | [.number, .head.ref, .head.sha] | @tsv
   ' |
   while IFS=$'\t' read -r pr_number branch head_sha; do
-    gh api "repos/$REPO/actions/runs?status=action_required&branch=$branch" \
-      --jq '.workflow_runs[]
-        | select(
-            .event == "pull_request"
-            and .name == env.CI_WORKFLOW_NAME
-          )
-        | .id' 2>/dev/null |
+    awk -F'\t' -v b="$branch" '$2 == b { print $1 }' <<<"$waiting" |
       while IFS= read -r run_id; do
         # One transient GitHub error must not end the sweep for every pull request
         # after this one: on 21/11/2026 a 502 put the error body where the run ids
