@@ -296,8 +296,26 @@ issues_behind() {
 # and a hold, rollback or hotfix signal on *any* change under that commit stops the stage.
 # The alternative -- promoting around a held change -- is not available, because the commit
 # containing it is an ancestor of every commit after it.
+# Whether a promotion pull request's required check failed on its head, from the check runs
+# GitHub holds for that commit: the same name protection requires and the gate reads (FR-068).
+# Answers `true` only for a failure; pending, green, unreadable or unnamed are all `false`, so a
+# promotion is never replaced on a guess.
+promotion_ci_failed() {
+  local pr="$1" head conclusion
+  [ -n "${REQUIRED_CHECK:-}" ] || { echo false; return; }
+  head="$(gh pr view "$pr" --repo "$REPO" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || { echo false; return; }
+  conclusion="$(gh api "repos/${REPO}/commits/${head}/check-runs?per_page=100" \
+    --jq "[.check_runs[] | select(.name == \"${REQUIRED_CHECK}\")] | sort_by(.started_at) | last | .conclusion // \"\"" 2>/dev/null)" ||
+    { echo false; return; }
+  case "$conclusion" in
+    failure | timed_out) echo true ;;
+    *) echo false ;;
+  esac
+}
+
 promote_by_snapshot() {
   local index previous next soak_seconds eligible_sha eligible_pr merged_epoch age
+  local superseding superseded_sha
   local pr merged_at oid had_merge snapshot_branch short carried blocked blockers issue entry issue_shas issue_sha
   local -a commits issues
 
@@ -313,10 +331,22 @@ promote_by_snapshot() {
     # other's contents, and whichever merged second would carry a change the first never saw.
     open_promotion="$(gh pr list --repo "$REPO" --state open --base "$next" --json number,body \
       --jq "[.[] | select((.body // \"\") | contains(\"<!-- promotion-pr: ${next}: \"))][0].number // empty")"
+    # Except one whose CI failed. A snapshot cannot be fixed in place, so the fix lands in the
+    # stage below (FR-153) and only a newer snapshot carries it; waiting for the red one to land
+    # held the stage for ever (loopscope #512, 25/11/2026). It is replaced below, once there is a
+    # newer commit to snapshot, and not before: until then it is the only record of the break.
+    superseding=""
+    superseded_sha=""
     if [ -n "$open_promotion" ]; then
-      note "Promotion pull request #${open_promotion} into ${next} is still open; nothing else goes to ${next} until it lands."
-      skipped_because "already-present"
-      continue
+      if [ "$(promotion_ci_failed "$open_promotion")" != true ]; then
+        note "Promotion pull request #${open_promotion} into ${next} is still open; nothing else goes to ${next} until it lands."
+        skipped_because "already-present"
+        continue
+      fi
+      superseding="$open_promotion"
+      superseded_sha="$(gh pr view "$open_promotion" --repo "$REPO" --json body --jq '.body // ""' |
+        sed -n "s/.*<!-- promotion-snapshot: ${next}: \([0-9a-f]*\) -->.*/\1/p" | head -n 1)"
+      note "Promotion pull request #${open_promotion} into ${next} failed CI; a newer snapshot of ${previous} replaces it (FR-153)."
     fi
 
     git fetch --no-tags origin "${previous}:refs/remotes/origin/${previous}" "${next}:refs/remotes/origin/${next}" >/dev/null 2>&1 || true
@@ -358,6 +388,14 @@ promote_by_snapshot() {
         note "Nothing has merged into ${previous}; there is nothing to snapshot."
         skipped_because "no-eligible-change"
       fi
+      continue
+    fi
+
+    # The red promotion already carries this commit: nothing has landed in ${previous} since,
+    # the fix included, so a new snapshot would fail the same way.
+    if [ -n "$superseding" ] && [ "$eligible_sha" = "$superseded_sha" ]; then
+      note "Nothing has landed in ${previous} since #${superseding} was opened; it stays open until a fix does."
+      skipped_because "already-present"
       continue
     fi
 
@@ -587,6 +625,21 @@ ${carried}
       grep -oE '[0-9]+$' || true)"
 
     note "Opened promotion pull request #${new_pr:-?} into ${next}, carrying ${#issues[@]} issue(s)."
+
+    # The red one is closed only now that its replacement is open, and marked first: the
+    # router holds every change a closed promotion carried, because closing one is a person
+    # refusing it (FR-051), and this is not that. A close that fails leaves two open, which the
+    # next run reads as an ordinary open promotion; it is not a reason to stop.
+    if [ -n "$superseding" ] && [ -n "${new_pr:-}" ]; then
+      old_body="$(gh pr view "$superseding" --repo "$REPO" --json body --jq '.body // ""' 2>/dev/null || true)"
+      if gh pr edit "$superseding" --repo "$REPO" --body "${old_body}
+<!-- promotion-superseded-by: ${new_pr} -->" >/dev/null 2>&1 &&
+        gh pr close "$superseding" --repo "$REPO" --comment "Replaced by #${new_pr}, a snapshot of \`${previous}\` as of \`${eligible_sha:0:8}\`. CI failed here, and a snapshot is not changed in place, so the fix landed in \`${previous}\` and travels on the new one (FR-153). The changes this carried are not held." >/dev/null 2>&1; then
+        note "Closed #${superseding}, which #${new_pr} replaces."
+      else
+        note "::warning::#${new_pr} replaces #${superseding}, which could not be closed; close it by hand without holding its changes."
+      fi
+    fi
     promoted=$((promoted + 1))
     reason="promoted"
   done
