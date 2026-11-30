@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/restart-orphans.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/restart-orphans.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Start implement or refine work that nothing else will ever start (FR-132; FR-140 for refine).
 # The reconcile belt runs this after retry-pending, on every pass, once per route: ROUTE is
@@ -60,21 +60,9 @@ run_in_flight() {
   return 1
 }
 
-# The router's own rule (authorize-actor.sh): the App, the workflow token, or write access.
-# Anything unreadable is untrusted: the cost is a person re-adding the label.
-labeller_trusted() {
-  local issue="$1" actor permission
-  actor="$(gh api "repos/$REPO/issues/$issue/events?per_page=100" --paginate \
-    --jq ".[] | select(.event == \"labeled\" and .label.name == \"${label}\") | .actor.login" 2>/dev/null | tail -n 1 || true)"
-  [ -n "$actor" ] || return 1
-  if [ "$actor" = "github-actions[bot]" ] || [ "$actor" = "${BOT_LOGIN:-}" ]; then
-    return 0
-  fi
-  permission="$(gh api "repos/$REPO/collaborators/$actor/permission" --jq '.permission' 2>/dev/null || echo none)"
-  case "$permission" in admin | maintain | write) return 0 ;; esac
-  echo "#$issue: ${label} was added by $actor ($permission), who may not start an agent here; leaving it."
-  return 1
-}
+# labeller_trusted, loop_change_heads and has_change_for are the shared rules (FR-159).
+# shellcheck source=SCRIPTDIR/../reconcile/loop-rules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../reconcile/loop-rules.sh"
 
 # The blockers that have not landed (FR-151: closed, or merged into BASE_BRANCH). Called in a
 # command substitution, where errexit does not reach: a parser that cannot run counts as a
@@ -87,8 +75,12 @@ open_blockers() {
 # Head branches of this loop's pull requests that are open or merged, read once per pass.
 changes=""
 if [ "$route" = implement ]; then
-  changes="$(gh api "repos/$REPO/pulls?state=all&per_page=100" --paginate \
-    --jq '.[] | select(.state == "open" or .merged_at != null) | .head.ref' 2>/dev/null || true)"
+  # Unreadable is not "none" (FR-159): without the list, a restart could start a second implement
+  # beside an open pull request, so this pass restarts nothing.
+  if ! changes="$(loop_change_heads 2>/dev/null)"; then
+    echo "::warning::The pull request list could not be read; no implement work is restarted this pass."
+    exit 0
+  fi
 fi
 
 # Number and time only: a body does not survive `@tsv`, which escapes its backslashes, so the
@@ -109,7 +101,7 @@ while IFS=$'\t' read -r issue updated; do
   fi
 
   if [ "$route" = implement ]; then
-    if grep -qE "^agent/${issue}-" <<<"$changes"; then
+    if has_change_for "$issue" "$changes"; then
       echo "#$issue: a pull request from this loop is open or merged on one of its branches; not starting another."
       continue
     fi
@@ -130,7 +122,7 @@ while IFS=$'\t' read -r issue updated; do
   newest="$(tail -n 1 <<<"$bodies")"
   case "$newest" in *"agent-retry-pending: "*) continue ;; esac
 
-  labeller_trusted "$issue" || continue
+  labeller_trusted "$issue" "$label" || continue
 
   # Restarts in a row: markers since the last comment that is not one.
   restarts="$(tac <<<"$bodies" | awk -v m="agent-orphan-restart: ${route}" 'index($0, m) { n++; next } NF { exit } END { print n + 0 }')"

@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/work-router.yml. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/work-router.yml. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -232,10 +232,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/runner-preflight
+          sparse-checkout: |
+            .github/actions/runner-preflight
+            .github/actions/record-outcome
       - name: Assert an online runner per tier
-        # Writes its own outcome line to the step summary: reason runner-offline,
-        # runner-unverifiable or runners-online.
+        # Writes its outcome line through record-outcome, so runner-offline is an annotation
+        # like every other outcome: runner-offline, runner-unverifiable or runners-online (FR-173).
         run: bash ./.github/actions/runner-preflight/runner-preflight.sh
 
   # Public repositories must check repository permission before an event can start a model.
@@ -720,6 +722,7 @@ jobs:
           LINKED: ${{ needs.classify.outputs.linked-issue }}
           BASE_REF: ${{ needs.classify.outputs.pr-base }}
           MERGED_STAGE_LABEL: ${{ env.MERGED_STAGE_LABEL }}
+          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
         run: bash ./.github/actions/stage-merge/find-carried-change.sh
       # A merge moves the change on: the stage it reached is recorded, and every label that
       # described it being in flight comes off. The label actions tolerate a label that is
@@ -941,69 +944,8 @@ jobs:
           # again once its base merges unattended (FR-109).
           AUTO_MERGE_MODE: "always"
           AUTO_MERGE_TARGETS: "dev,test"
-        run: |
-          set -euo pipefail
-          # The rules both merge-gate sweeps share, in one file (feature 007 WF-13): mergeability,
-          # the CI verdict with its conflict fallback, the verdict and attempt counts across every
-          # carried issue, the live-gate pre-filter and the dispatch.
-          # shellcheck source=../actions/merge-gate-sweep/merge-gate-sweep.sh
-          . "$GITHUB_WORKSPACE/.github/actions/merge-gate-sweep/merge-gate-sweep.sh"
-
-          # Dispatch the Merge Gate for one pull request when it is an open, non-draft, bot-authored
-          # pull request on this repository that conflicts or whose CI failed. A conflicting pull
-          # request never gets a fresh CI run of its own, so the conflict is one arm of "needs the
-          # gate". A green, mergeable one is left to the reconcile belt and its own checks.
-          maybe_dispatch() {
-            local pr="$1" meta head_sha head_ref ci ci_run_id ci_conclusion ci_finished
-            [ -n "$pr" ] || return 0
-
-            meta=$(gh api "repos/$REPO/pulls/$pr" \
-              --jq '{state:.state, draft:.draft, bot:.user.type, head:(.head.repo.full_name // ""), sha:.head.sha, ref:.head.ref}' \
-              2>/dev/null || echo '')
-            [ -n "$meta" ] || return 0
-            if [ "$(jq -r '.state' <<<"$meta")" != "open" ] \
-              || [ "$(jq -r '.draft' <<<"$meta")" != "false" ] \
-              || [ "$(jq -r '.bot'   <<<"$meta")" != "Bot" ] \
-              || [ "$(jq -r '.head'  <<<"$meta")" != "$REPO" ]; then
-              return 0
-            fi
-            head_sha=$(jq -r '.sha' <<<"$meta")
-            head_ref=$(jq -r '.ref' <<<"$meta")
-
-            # Only once CI has concluded: a conflict while CI is still running is the CI-completion
-            # route's, and dispatching now would make the gate read a pending conclusion.
-            if ! ci="$(gate_ci "$pr" "$head_sha" "$head_ref")"; then
-              echo "PR #$pr has no concluded CI run; deferring to the CI-completion route."
-              return 0
-            fi
-            IFS=$'\t' read -r ci_run_id ci_conclusion ci_finished <<<"$ci"
-
-            if [ "$(mergeable_state "$pr")" != "CONFLICTING" ] && [ "$ci_conclusion" != "failure" ]; then
-              # Mergeable and green: the reconcile belt and the PR's own checks finish it.
-              return 0
-            fi
-            dispatch_gate_if_due "$pr" "$ci_run_id" "$ci_conclusion" "$ci_finished"
-          }
-
-          if [ "$ACTION" = "closed" ]; then
-            # One branch just moved, so only the pull requests aimed at that branch can have
-            # been invalidated: a merge into `dev` cannot conflict a promotion into `test`,
-            # which is built on a tip that did not change (FR-037). Rescanning everything
-            # open was a chain's worth of mergeability polls per merge -- six reads each,
-            # five seconds apart -- and every gate it dispatched read a pull request whose
-            # base was somewhere else.
-            #
-            # The base comes through the environment rather than the jq string, so a branch
-            # name cannot close the quoting and add a filter of its own.
-            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-              --jq '.[] | select(.user.type == "Bot" and .draft == false and .base.ref == env.MERGED_BASE) | .number' |
-              while IFS= read -r pr; do
-                # One pull request's failure is a warning, not the end of the sweep (FR-134).
-                maybe_dispatch "$pr" || echo "::warning::PR #$pr could not be swept; the next sweep will try again."
-              done
-          else
-            maybe_dispatch "$EVENT_PR"
-          fi
+        # The sweep is a script, so a test can run it under a stubbed gh (FR-174).
+        run: bash ./.github/actions/detect-pr-conflicts/detect-pr-conflicts.sh
       # A sweep's no-action case is per pull request, not per run: the step above says what
       # it decided about each one, and this says the sweep itself reached the end of the
       # list. A job that died half way through otherwise looks like one that found nothing.
@@ -1033,7 +975,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/nudge-reconcile
+          sparse-checkout: |
+            .github/actions/nudge-reconcile
+            .github/actions/record-outcome
       - name: Create bot token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -1041,6 +985,7 @@ jobs:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Start the reconcile belt if none has for half an hour
+        id: nudge
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
@@ -1049,6 +994,16 @@ jobs:
           # The belt's own schedule, so a belt the schedule started counts as recent.
           RECONCILE_CRON: "23 * * * *"
         run: bash ./.github/actions/nudge-reconcile/nudge-reconcile.sh
+      # It runs on almost every router run and wrote no outcome line, so a day's lines
+      # undercounted the runs (FR-173).
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: ${{ steps.nudge.outcome == 'success' && steps.nudge.outputs.outcome || 'failed' }}
+          reason: ${{ steps.nudge.outcome == 'success' && steps.nudge.outputs.reason || 'dispatch-refused' }}
+          route: nudge-reconcile
+          detail: "${{ steps.nudge.outputs.reason == 'dispatched' && 'Started a reconcile belt; none had for half an hour.' || steps.nudge.outputs.reason == 'belt-recent' && 'A reconcile belt is waiting, running or started recently; nothing to start.' || 'Could not start the reconcile belt; the next router run will try again.' }}"
 
   reconcile-bot-pr-runs:
     needs: classify
@@ -1110,100 +1065,19 @@ jobs:
           AUTO_MERGE_TARGETS: "dev,test"
         run: |
           set -euo pipefail
-          # The rules both merge-gate sweeps share, in one file (feature 007 WF-13). It sources
-          # resolve-pr-issue.sh for pr_issues as well.
-          # shellcheck source=../actions/merge-gate-sweep/merge-gate-sweep.sh
-          . "$GITHUB_WORKSPACE/.github/actions/merge-gate-sweep/merge-gate-sweep.sh"
-
-          # Stale reservation sweep. Labelling ten issues at once labels all ten immediately,
-          # because authorize-bot-work is keyed per issue, while the implement concurrency group
-          # lets only as many run at a time as the profile allows. A queued run that is cancelled
-          # therefore leaves its issue carrying bot-working with no run and no pull request:
-          # parked, invisible, and not re-triggerable, because classify refuses an issue that is
-          # already reserved.
+          # Each sweep is a script of its own, so a test can run it under a stubbed gh, and each call
+          # is guarded, so one sweep's failure is a warning and never the end of the belt (FR-134,
+          # FR-174).
           #
-          # This clears a reservation, so both gates have to be right. Two were not.
-          #
-          # The pull request gate searched bodies for `closes #N`. This loop stopped writing
-          # closing keywords when the issue link became an App-authored comment (FR-030, T104,
-          # T114), so it matched nothing for any issue and always answered "no pull request".
-          # The gate was therefore off, and the only thing standing between a live change and a
-          # cleared reservation was the run gate beside it. It now reads the App's own record,
-          # through the same script `resolve-change-linkage` uses, so the two cannot drift.
-          #
-          # The run gate matched `#N` anywhere in a run title, which is every route: a live
-          # triage or merge-gate run for the issue kept an abandoned implement reservation
-          # alive. It now counts implement runs only, by the two shapes an implement run name
-          # takes, anchored to the end of the title -- the same rule the duplicate guard uses.
-          # A pre-filter like the others (decision D4): the linkage record above is what decides,
-          # and a live implement run only defers the sweep to its next pass.
-          gh issue list --repo "$REPO" --label "$WORKING_LABEL" --state open --limit 100 \
-            --json number --jq '.[].number' |
-            while IFS= read -r issue; do
-              [ -n "$issue" ] || continue
-
-              live=$(gh api "repos/$REPO/actions/runs?per_page=100" \
-                --jq "[.workflow_runs[]
-                  | select(.status == \"queued\" or .status == \"in_progress\" or .status == \"pending\" or .status == \"waiting\")
-                  | select((.display_title | startswith(\"Working (\")) and ((.display_title | endswith(\"(#${issue})\")) or (.display_title | endswith(\": #${issue}\"))))
-                ] | length" 2>/dev/null || echo 1)
-              [ "${live:-1}" -eq 0 ] || continue
-
-              # GITHUB_OUTPUT is set inside a step and the script appends there when it is,
-              # so it has to be pointed at stdout to be read here. Otherwise this captures
-              # nothing and quietly writes three keys into the job's own outputs.
-              # A failed lookup keeps the reservation: it is only cleared on an answer (FR-134).
-              if ! linked_pr=$(GITHUB_OUTPUT=/dev/stdout GH_TOKEN="$GH_TOKEN" REPO="$REPO" ISSUE_NUMBER="$issue" \
-                BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
-                bash ./.github/actions/resolve-change-linkage/resolve-change-linkage.sh 2>/dev/null |
-                sed -n 's/^pr=//p' | head -1); then
-                echo "::warning::Could not read #$issue's linkage; keeping its reservation until the next sweep."
-                continue
-              fi
-              if [ -n "${linked_pr:-}" ]; then
-                state=$(gh pr view "$linked_pr" --repo "$REPO" --json state --jq .state 2>/dev/null || echo UNKNOWN)
-                # UNKNOWN as well as OPEN: a reservation is only cleared on an answer, never on
-                # a failed lookup. The cost of keeping one is a delay; the cost of clearing a
-                # live one is a second agent on work that is already done.
-                [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ] || continue
-              fi
-
-              echo "Clearing a stale $WORKING_LABEL reservation on #$issue: no worker run, no open pull request."
-              gh issue edit "$issue" --repo "$REPO" --remove-label "$WORKING_LABEL" >/dev/null ||
-                echo "::warning::Could not clear $WORKING_LABEL on #$issue; the next sweep will try again."
-            done ||
+          # Bot-working reservations no run and no open pull request holds any more.
+          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+            bash ./.github/actions/reconcile/release-stale-reservations.sh ||
             echo "::warning::The stale reservation sweep did not finish; the sweeps below still run."
 
-          # Held for blockers (feature 007 X12): implement released an issue whose `Blocked by #M`
-          # was still open and said so with a marked comment. Once every blocker has landed -- its
-          # issue closed, or its change merged into the base branch implement starts from (FR-151)
-          # -- it is started again from here. Hourly is soon enough for work that was waiting anyway.
-          # Only what nothing holds: a person's hold or review, a run's reservation and an open pull
-          # request are theirs, and implement's reserve would strip review (FR-134).
-          gh issue list --repo "$REPO" --label "$IMPLEMENT_LABEL" --state open --limit 100 --json number,labels \
-            --jq ".[] | select([.labels[].name] | (index(\"$WORKING_LABEL\") or index(\"$REVIEW_LABEL\") or index(\"$HOLD_LABEL\") or index(\"$PR_PENDING_LABEL\")) | not) | .number" |
-            while IFS= read -r issue; do
-              case "$issue" in '' | *[!0-9]*) continue ;; esac
-              held=$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" --paginate \
-                --jq '.[] | select(.body | contains("<!-- implement-held-for-blockers -->")) | .id' 2>/dev/null | grep -c . || true)
-              [ "${held:-0}" -gt 0 ] || continue
-              # Unreadable is not empty (FR-150): a body nobody could read is left for the next pass.
-              body=$(gh issue view "$issue" --repo "$REPO" --json body --jq '.body // ""' 2>/dev/null) || {
-                echo "::warning::#$issue: its body could not be read; leaving it for the next sweep."
-                continue
-              }
-              still_open=$(BASE_BRANCH="dev" \
-                bash ./.github/actions/check-implement-eligibility/open-blockers.sh <<<"$body") ||
-                still_open="(its blockers could not be read)"
-              if [ -n "$still_open" ]; then
-                echo "#$issue is still blocked by ${still_open}."
-                continue
-              fi
-              echo "Every blocker of #$issue has landed; starting its implementation."
-              gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-                -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=implement" -f "inputs[issue-number]=$issue" ||
-                echo "::warning::Could not start #$issue; the next sweep will try again."
-            done ||
+          # Implement work held for blockers that have all landed (feature 007 X12, FR-151).
+          BASE_BRANCH="dev" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+            BRANCH_STEM="agent/" \
+            bash ./.github/actions/reconcile/restart-held-for-blockers.sh ||
             echo "::warning::The held-for-blockers sweep did not finish; the sweeps below still run."
 
           # Runs that ended for a reason that passes -- the daily AI-credit allowance, a provider
@@ -1220,7 +1094,7 @@ jobs:
           # does not depend on anything having finished (FR-132; loopscope #304 and #248).
           # BASE_BRANCH: blockers land as the held-for-blockers sweep above says they do (FR-151).
           RETRY_ATTEMPTS="5" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
-            BASE_BRANCH="dev" \
+            BASE_BRANCH="dev" BRANCH_STEM="agent/" \
             bash ./.github/actions/retry-pending/restart-orphans.sh ||
             echo "::warning::The orphan restart did not finish; the merge-gate sweep below still runs."
           # The same for refine, which had no level-triggered exit at all (FR-140).
@@ -1238,80 +1112,10 @@ jobs:
           bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||
             echo "::warning::The finished-parent sweep did not finish; the merge-gate sweep below still runs."
 
-          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
-            jq -r --arg repo "$REPO" '
-              .[]
-              | select(
-                    (.user.login == "github-actions[bot]" or .user.login == "app/github-actions" or .user.login == "personalcorpacc-agentic-loop[bot]")
-                    and .draft == false
-                    and .head.repo.full_name == $repo
-                 )
-              | [.number, .head.ref, .head.sha] | @tsv
-            ' |
-            while IFS=$'\t' read -r pr_number branch head_sha; do
-              gh api "repos/$REPO/actions/runs?status=action_required&branch=$branch" \
-                --jq '.workflow_runs[]
-                  | select(
-                      .event == "pull_request"
-                      and .name == "CI"
-                    )
-                  | .id' 2>/dev/null |
-                while IFS= read -r run_id; do
-                  # One transient GitHub error must not end the sweep for every pull request
-                  # after this one: on 21/11/2026 a 502 put the error body where the run ids
-                  # go, approving "{" was a 404, and the chain canary's CI was never approved.
-                  case "$run_id" in '' | *[!0-9]*) continue ;; esac
-                  echo "Approving trusted bot run $run_id"
-                  gh api "repos/$REPO/actions/runs/$run_id/approve" --method POST ||
-                    echo "::warning::Could not approve run $run_id on PR #$pr_number; the next sweep will try again."
-                done || echo "::warning::Could not list PR #$pr_number's runs awaiting approval; the next sweep will try again."
-
-              if ! ci="$(gate_ci "$pr_number" "$head_sha" "$branch")"; then
-                # A pull request opened with the workflow token raises no events, so its CI may never
-                # start at all (FR-069). Warning about it every hour is a message nobody reads and a pull
-                # request nobody looks at, so after the wait it becomes a review: the label is what a
-                # person sees. The comment is written once, keyed on its own marker, because the belt runs
-                # hourly for ever.
-                # From the later of opening and the head commit: after a gate fix or apply-review push
-                # the new head's CI is still to come, and timing from the opening handed it to a
-                # person with "no CI after 900 minutes" while its run was queued (FR-142).
-                opened_at=$(gh pr view "$pr_number" --repo "$REPO" --json createdAt --jq '.createdAt' 2>/dev/null || echo '')
-                pushed_at=$(gh api "repos/$REPO/commits/$head_sha" --jq '.commit.committer.date' 2>/dev/null || echo '')
-                if [ -n "$pushed_at" ] && [[ "$pushed_at" > "$opened_at" ]]; then opened_at="$pushed_at"; fi
-                waited=0
-                if [ -n "$opened_at" ]; then
-                  opened_epoch=$(date -u -d "$opened_at" +%s 2>/dev/null || echo 0)
-                  now_epoch=$(date -u +%s)
-                  [ "$opened_epoch" -gt 0 ] && waited=$(( (now_epoch - opened_epoch) / 60 ))
-                fi
-
-                if [ "$waited" -lt "${CI_WAIT_MINUTES:-45}" ]; then
-                  echo "PR #$pr_number head $head_sha has no completed $CI_WORKFLOW_NAME run yet (${waited}m of ${CI_WAIT_MINUTES:-45}m); the belt will look again."
-                  continue
-                fi
-
-                marker='<!-- no-ci-run -->'
-                already=$(gh api "repos/$REPO/issues/$pr_number/comments?per_page=100" --paginate \
-                  --jq ".[] | select(.body | contains(\"$marker\")) | .id" 2>/dev/null | grep -c . || true)
-                if [ "${already:-0}" -eq 0 ]; then
-                  body="${marker}"$'\n\n'"No ${CI_WORKFLOW_NAME} run has appeared on this pull request head after ${waited} minutes, so the merge gate has nothing to read and cannot decide anything."$'\n\n'"A pull request opened with the workflow token raises no events, which is the usual cause. The remedy is the framework App-token trigger: an empty commit pushed with the App identity, which is an event the forge does deliver. See the consumer skill, section: When no CI run appears on a bot pull request."
-                  gh pr comment "$pr_number" --repo "$REPO" --body "$body" >/dev/null ||
-                    echo "::warning::Could not comment on PR #$pr_number."
-                fi
-                # Every issue the pull request carries. This read an unset variable until WF-13, which
-                # `set -u` turned into the end of the whole sweep for the first such pull request.
-                while IFS= read -r carried_issue; do
-                  [ -n "$carried_issue" ] || continue
-                  gh issue edit "$carried_issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
-                done < <(pr_issues "$pr_number")
-                echo "::warning::PR #$pr_number head $head_sha has no completed $CI_WORKFLOW_NAME run after ${waited}m; handed to a human."
-                continue
-              fi
-
-              IFS=$'\t' read -r ci_run_id ci_conclusion ci_finished <<<"$ci"
-              dispatch_gate_if_due "$pr_number" "$ci_run_id" "$ci_conclusion" "$ci_finished" ||
-                echo "::warning::PR #$pr_number could not be swept; the next sweep will try again."
-            done ||
+          # Approve bot pull requests' CI, hand one whose CI never came to a person, and dispatch the
+          # merge gate where its verdict is due.
+          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+            bash ./.github/actions/reconcile/sweep-bot-pull-requests.sh ||
             echo "::warning::The pull request sweep did not reach the end of the list; the next sweep will try again."
       - name: Record the outcome
         if: always()
@@ -1380,7 +1184,8 @@ jobs:
 
   # The other direction of the chain, and named `sync-stages` for the same reason `promote`
   # is not `call-sync-stages`: no model runs here at all. Which content an earlier stage is
-  # missing is a patch-id comparison, and carrying it is a cherry-pick (FR-079).
+  # missing is a patch-id comparison (FR-079), and carrying it is a merge of the later stage,
+  # not a cherry-pick, so the histories stay joined (FR-082).
   #
   # The same three permissions as `promote`, and for the same reason: it writes a branch and
   # opens a pull request, and a route with no agent in it has no excuse for a token that can
@@ -1475,6 +1280,7 @@ jobs:
           BRANCH: ${{ github.event.inputs.base-branch || 'dev' }}
           BASE_BRANCH: "dev"
           WORK_LABEL: "implement"
+          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
         run: bash ./.github/actions/open-ci-fix-issue/open-ci-fix-issue.sh
       - name: Record the outcome
         if: always()
@@ -1534,6 +1340,9 @@ jobs:
         with:
           token: ${{ github.token }}
           artifact-retention-days: ${{ vars.ARTIFACT_RETENTION_DAYS }}
+          # The usage and info artifacts cost is read from outlive the short window: cost per
+          # merged change sums every run from refine to merge (feature 006 FR-008, FR-173).
+          usage-retention-days: "90"
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
@@ -1541,7 +1350,7 @@ jobs:
           outcome: acted
           reason: acted
           route: cleanup-artifacts
-          detail: "Swept the agent artifacts past their retention window."
+          detail: "Swept the agent artifacts past their retention window, keeping usage artifacts for 90 days."
 
   validate:
     needs: classify
