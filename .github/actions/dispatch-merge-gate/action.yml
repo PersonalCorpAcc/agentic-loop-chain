@@ -59,6 +59,17 @@ runs:
           exit 0
         fi
         echo "Dispatching the merge gate for PR #$PR_NUMBER with CI $conclusion (run $RUN_ID)."
-        gh workflow run work-router.yml --repo "$REPO" --ref "$REF" \
-          -f operation=merge-gate -f pr-number="$PR_NUMBER" \
-          -f ci-conclusion="$conclusion" -f ci-run-id="$RUN_ID"
+        # Three tries, then a warning, never a red CI run (chain #267, 25/11/2026): one HTTP 500 from
+        # the dispatch turned a green build red, the gate read the red as a failure and said review,
+        # and the chain's promotions into test waited five days behind it. The belt's merge-gate
+        # sweep dispatches the gate for any bot pull request without a verdict, so a dispatch that
+        # never lands is picked up within the hour.
+        for attempt in 1 2 3; do
+          if gh workflow run work-router.yml --repo "$REPO" --ref "$REF" \
+            -f operation=merge-gate -f pr-number="$PR_NUMBER" \
+            -f ci-conclusion="$conclusion" -f ci-run-id="$RUN_ID"; then
+            exit 0
+          fi
+          [ "$attempt" -eq 3 ] || sleep $((attempt * 10))
+        done
+        echo "::warning::Could not dispatch the merge gate for PR #$PR_NUMBER after three tries; the reconcile belt will."
