@@ -47,7 +47,7 @@ if [ -z "$head_sha" ]; then
   unread="the pull request's head could not be read"
 elif ! gh api "repos/$REPO/compare/${BASE}...${head_sha}" >"$compare_file"; then
   unread="the comparison of ${BASE} with ${head_sha} could not be read"
-elif ! files="$(jq -r '.files[].filename' "$compare_file")"; then
+elif ! files="$(jq -r '.files[] | .filename, (.previous_filename // empty)' "$compare_file")"; then
   unread="the comparison of ${BASE} with ${head_sha} was not one this check can read"
 fi
 
@@ -58,7 +58,7 @@ if [ -z "$unread" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -ge 300 ]; then
   echo "::warning::PR #${PR} changes 300 files or more, which is the compare limit; falling back to the pull request's own file list."
   if ! gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s 'add' >"$compare_file"; then
     unread="the pull request's own file list could not be read past the compare limit"
-  elif ! files="$(jq -r '.[].filename' "$compare_file")"; then
+  elif ! files="$(jq -r '.[] | .filename, (.previous_filename // empty)' "$compare_file")"; then
     unread="the pull request's own file list was not one this check can read"
   fi
 fi

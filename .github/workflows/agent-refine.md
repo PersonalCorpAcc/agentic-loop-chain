@@ -228,6 +228,7 @@ jobs:
           ESTIMATION_ENABLED: ${{ env.ESTIMATION_ENABLED }}
           ESTIMATION_SCALE: ${{ env.ESTIMATION_SCALE }}
           ESTIMATION_LABEL_PREFIX: ${{ env.ESTIMATION_LABEL_PREFIX }}
+          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
         run: bash ./.github/actions/label-estimates/label-estimates.sh
       # safe_outputs writes the children with GITHUB_TOKEN, and a label applied by that token
       # raises no labeled event, so the router never sees a child and the split stalls with the
@@ -244,6 +245,7 @@ jobs:
           REFINE_LABEL: ${{ env.REFINE_LABEL }}
           REFINED_LABEL: ${{ env.REFINED_LABEL }}
           IMPLEMENT_LABEL: ${{ env.IMPLEMENT_LABEL }}
+          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
         run: bash ./.github/actions/hand-split-children/hand-split-children.sh
       - name: Flag questions for review
         if: needs.validate_output.outputs.outcome == 'questions'

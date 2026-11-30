@@ -13,11 +13,13 @@
 # Environment: GH_TOKEN (the App's), REPO, PARENT, REFINE_LABEL, REFINED_LABEL, IMPLEMENT_LABEL.
 
 set -euo pipefail
+# The App as gh names an issue's author: app/<slug>, without the [bot] suffix.
+loop_app="${BOT_LOGIN:-}"; loop_app="app/${loop_app%\[bot\]}"
 
 children=$(gh api "repos/$REPO/issues/$PARENT/sub_issues" --jq '.[].number' 2>/dev/null || true)
 if [ -z "$children" ]; then
   children=$(gh issue list --repo "$REPO" --state open --limit 50 \
-    --search "\"<!-- split-parent: ${PARENT} -->\" in:body" --json number --jq '.[].number' || true)
+    --search "\"<!-- split-parent: ${PARENT} -->\" in:body" --json number,author       --jq ".[] | select(.author.login == \"app/github-actions\" or .author.login == \"${loop_app}\") | .number" || true)
 fi
 for child in $children; do
   [ "$child" = "$PARENT" ] && continue
