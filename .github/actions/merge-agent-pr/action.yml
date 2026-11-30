@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-agent-pr/action.yml. Profile digest: 971155b21f32. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-agent-pr/action.yml. Profile digest: 17f1b2cbe614. Update with workflows update --force; consumer edits may be overwritten.
 name: Merge agent pull request
 description: Read merge_pull_request from agent_output.json and merge the PR via gh, once the forge says it will take it.
 inputs:
@@ -16,6 +16,12 @@ inputs:
     description: How the forge merges a pull request, from the profile.
     required: false
     default: 'rebase'
+  head-sha:
+    description: >-
+      The head commit that was assessed. The merge is bound to it, and without it nothing is
+      merged: a head read at merge time and passed back is the head compared with itself (FR-155).
+    required: false
+    default: ''
 outputs:
   outcome:
     description: merged, armed when a rule is holding it and auto-merge now owns the merge, review when the forge will not take it, or none when the agent asked for no merge.
@@ -47,6 +53,7 @@ runs:
       with:
         token: ${{ inputs.token }}
         pr-number: ${{ steps.subject.outputs.pr }}
+        head-sha: ${{ inputs.head-sha }}
         repo: ${{ inputs.repo }}
         merge-method: ${{ inputs.merge-method }}
     - name: Merge, or say why not
@@ -58,6 +65,7 @@ runs:
         REPO: ${{ inputs.repo }}
         PR_NUM: ${{ steps.subject.outputs.pr }}
         MERGE_METHOD: ${{ inputs.merge-method }}
+        HEAD_SHA: ${{ inputs.head-sha }}
         MERGEABLE: ${{ steps.preconditions.outputs.mergeable }}
         DEFERRABLE: ${{ steps.preconditions.outputs.deferrable }}
         REFUSAL: ${{ steps.preconditions.outputs.refusal }}
@@ -67,9 +75,9 @@ runs:
         # A rule is holding it and the rule may still be satisfied, so the pull request is
         # marked ready rather than handed over: the forge merges it when the required review
         # or check arrives (FR-080). Nothing here merges past a rule, with or without a
-        # bypass permission.
+        # bypass permission. Armed on the assessed head only (FR-155).
         if [ "$MERGEABLE" != "true" ] && [ "$DEFERRABLE" = "true" ]; then
-          if armed="$(gh pr merge "$PR_NUM" --repo "$REPO" "--${MERGE_METHOD}" --auto 2>&1)"; then
+          if armed="$(gh pr merge "$PR_NUM" --repo "$REPO" "--${MERGE_METHOD}" --auto --match-head-commit "$HEAD_SHA" 2>&1)"; then
             echo "outcome=armed" >> "$GITHUB_OUTPUT"
             gh pr comment "$PR_NUM" --repo "$REPO" --body "The merge gate marked this pull request ready: ${REFUSAL}"
             echo "PR #${PR_NUM}: auto-merge armed (${MERGE_METHOD})."
@@ -94,8 +102,8 @@ runs:
           exit 0
         fi
 
-        head_sha=$(gh pr view "$PR_NUM" --repo "$REPO" --json headRefOid --jq '.headRefOid')
-        [[ "$head_sha" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::Invalid pull request head SHA for #$PR_NUM"; exit 1; }
-
-        gh pr merge "$PR_NUM" --repo "$REPO" "--${MERGE_METHOD}" --match-head-commit "$head_sha"
+        # Exactly the assessed head. The preconditions refused a head that had moved or was never
+        # given, so here HEAD_SHA is a SHA, and the flag closes the gap between that read and this
+        # merge (FR-155).
+        gh pr merge "$PR_NUM" --repo "$REPO" "--${MERGE_METHOD}" --match-head-commit "$HEAD_SHA"
         echo "outcome=merged" >> "$GITHUB_OUTPUT"

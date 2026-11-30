@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/runner-preflight/runner-preflight.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/runner-preflight/runner-preflight.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Is there an online runner for every self-hosted tier the profile names? (FR-070, FR-058)
 #
@@ -11,10 +11,15 @@
 #
 # Environment: GH_TOKEN, REPO, OWNER, TIER_AGENT, TIER_SLIM, TIER_CI (comma-separated labels,
 # any may be empty), GITHUB_STEP_SUMMARY.
+#
+# The outcome line goes through record-outcome, which the job checks out beside this script, so
+# it is an annotation like every other: it was a plain echo, and a collector reading annotations
+# never saw runner-offline, the outcome that says the whole fleet is down (FR-173).
 
 set -euo pipefail
 
-summary() { echo "$1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; echo "$1"; }
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+record() { OUTCOME="$1" REASON="$2" ROUTE=- SUBJECT=- DETAIL="$3" bash "${HERE}/../record-outcome/record-outcome.sh"; }
 hosted='^(ubuntu|windows|macos)-'
 runners=""
 source=""
@@ -35,8 +40,7 @@ for tier in "agent=${TIER_AGENT:-}" "slim=${TIER_SLIM:-}" "ci=${TIER_CI:-}"; do
   done
   [ "$self_hosted" = true ] || continue
   if [ -z "$source" ]; then
-    summary "outcome=no-action route=- subject=- reason=runner-unverifiable"
-    summary "Neither the repository's nor the organisation's runner list could be read with this token, so whether the $name tier is online is not known."
+    record no-action runner-unverifiable "Neither the repository's nor the organisation's runner list could be read with this token, so whether the $name tier is online is not known."
     exit 0
   fi
   found=false
@@ -51,9 +55,7 @@ for tier in "agent=${TIER_AGENT:-}" "slim=${TIER_SLIM:-}" "ci=${TIER_CI:-}"; do
   [ "$found" = true ] || offline="$offline $name($labels)"
 done
 if [ -n "$offline" ]; then
-  summary "outcome=failed route=- subject=- reason=runner-offline"
-  summary "No online runner carries every label of:$offline. Work routed to those tiers would queue with no runner to take it."
+  record failed runner-offline "No online runner carries every label of:$offline. Work routed to those tiers would queue with no runner to take it."
   exit 1
 fi
-summary "outcome=no-action route=- subject=- reason=runners-online"
-summary "Every self-hosted tier has an online runner."
+record no-action runners-online "Every self-hosted tier has an online runner."

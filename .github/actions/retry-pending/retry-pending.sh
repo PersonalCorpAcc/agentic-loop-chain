@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/retry-pending.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/retry-pending.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Re-dispatch refine and implement runs that ended for a reason that passes (feature 007,
 # FR-113). The hourly reconcile belt runs this.
@@ -28,6 +28,9 @@
 #        RETRY_AFTER_MINUTES, RETRY_ATTEMPTS; NOW (epoch seconds) for tests.
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../reconcile/loop-rules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../reconcile/loop-rules.sh"
+
 now="${NOW:-$(date -u +%s)}"
 
 # A pre-filter like the router's others (decision D4): run titles are presentation. The
@@ -37,7 +40,7 @@ run_in_flight() {
   local issue="$1" status live
   for status in queued in_progress waiting pending; do
     live=$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?status=$status&per_page=100" \
-      --jq "[.workflow_runs[] | select((.display_title | startswith(\"Working (\")) and ((.display_title | endswith(\"(#${issue})\")) or (.display_title | endswith(\": #${issue}\"))))] | length" 2>/dev/null || echo 1)
+      --jq "[.workflow_runs[] | $(run_title_filter any "$issue")] | length" 2>/dev/null || echo 1)
     [ "${live:-1}" -eq 0 ] || return 0
   done
   return 1

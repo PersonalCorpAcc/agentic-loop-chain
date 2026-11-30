@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/apply-agent-output/action.yml. Profile digest: 971155b21f32. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/apply-agent-output/action.yml. Profile digest: 17f1b2cbe614. Update with workflows update --force; consumer edits may be overwritten.
 name: Apply agent output
 description: Download the agent artifact and apply its safe outputs in one fixed order, so every worker concludes the same way.
 inputs:
@@ -15,6 +15,10 @@ inputs:
     description: Apply merge_pull_request items.
     required: false
     default: 'false'
+  merge-head-sha:
+    description: The head commit that was assessed; a merge_pull_request item merges exactly it, and nothing without it (FR-155).
+    required: false
+    default: ''
   push-to-branch:
     description: Apply push_to_pull_request_branch items.
     required: false
@@ -69,6 +73,7 @@ runs:
       with:
         output-file: ${{ steps.output.outputs.output-file }}
         token: ${{ inputs.token }}
+        head-sha: ${{ inputs.merge-head-sha }}
 
     - name: Push to pull request branch
       if: inputs.push-to-branch == 'true' && steps.output.outputs.item-count != '0'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-implement-eligibility/open-blockers.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-implement-eligibility/open-blockers.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # The blockers of an issue that have not landed yet, as `#M #N` on one line (empty when none),
 # FR-151. Reads the issue body on stdin; its blockers are what list-blockers.sh finds.
@@ -19,6 +19,8 @@
 # Environment: GH_TOKEN, REPO (else GITHUB_REPOSITORY), BASE_BRANCH (empty: only a closed
 # issue has landed).
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../markers/markers.sh"
 
 repo="${REPO:-${GITHUB_REPOSITORY:?REPO or GITHUB_REPOSITORY is required}}"
 base="${BASE_BRANCH:-}"
@@ -35,7 +37,7 @@ for blocker in $blockers; do
     # Issue numbers named by the markers of pull requests merged into the base branch, read
     # once and only when some blocker is still open.
     merged=$(gh api "repos/$repo/pulls?state=closed&base=$base&per_page=100" --paginate \
-      --jq '.[] | select(.merged_at != null) | .body // "" | scan("<!-- implement-issue: *([0-9]+) *-->") | .[0]' 2>/dev/null || true)
+      --jq "${MARKERS_JQ} .[] | select(.merged_at != null) | (.body // \"\") | marker_values(\"implement-issue\")" 2>/dev/null || true)
     merged_read=true
   fi
   grep -qx "$blocker" <<<"$merged" && continue

@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/identify-gate-subject/action.yml. Profile digest: 971155b21f32. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/identify-gate-subject/action.yml. Profile digest: 17f1b2cbe614. Update with workflows update --force; consumer edits may be overwritten.
 name: Identify gate subject
 description: Confirm the pull request is one we authored, resolve the issue it closes, and check that issue carries the required label.
 inputs:
@@ -110,6 +110,12 @@ outputs:
   run-id:
     description: CI run ID when fetched.
     value: ${{ steps.identify.outputs.run-id }}
+  head-sha:
+    description: >-
+      The pull request's head commit when the gate read it: the head this run assesses. The
+      protected-file comparison reads it and every merge path merges exactly it, so a head that
+      moves after this read is never merged unassessed (FR-155).
+    value: ${{ steps.identify.outputs.head-sha }}
 runs:
   using: composite
   steps:
@@ -158,7 +164,7 @@ runs:
         }
 
         pr="$(gh pr view "$PR_NUMBER" --repo "$REPO" \
-          --json state,author,body,baseRefName,isCrossRepository)"
+          --json state,author,body,baseRefName,isCrossRepository,headRefOid)"
 
         [ "$(jq -r '.state' <<<"$pr")" = "OPEN" ] || none "PR #$PR_NUMBER is not open"
 
@@ -188,6 +194,11 @@ runs:
         echo "advise=$advise" >> "$GITHUB_OUTPUT"
 
         echo "base=$(jq -r '.baseRefName // ""' <<<"$pr")" >> "$GITHUB_OUTPUT"
+        # The head this run assesses. Read here, once, so the comparison, the agent's verdict and
+        # the merge are all about one commit; empty only when the forge would not say, and then
+        # nothing merges (FR-155).
+        head_sha="$(jq -r '.headRefOid // ""' <<<"$pr")"
+        echo "head-sha=$head_sha" >> "$GITHUB_OUTPUT"
 
         # shellcheck source=../resolve-pr-issue/resolve-pr-issue.sh
         . "${GITHUB_ACTION_PATH}/../resolve-pr-issue/resolve-pr-issue.sh"
@@ -296,7 +307,7 @@ runs:
         ci_conclusion="$CONCLUSION"
         ci_run_id="${RUN_ID_INPUT:-}"
         if [ -z "$ci_conclusion" ] || [ -z "$ci_run_id" ]; then
-          head_sha="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq '.headRefOid')"
+          [ -n "$head_sha" ] || head_sha="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq '.headRefOid')"
           # Branch protection requires a check run by name, and a check run's name is a job's,
           # not a workflow's. Reading the same check here is what makes "CI passed" mean one
           # thing to the gate and to protection (FR-068). The check run names the workflow run
