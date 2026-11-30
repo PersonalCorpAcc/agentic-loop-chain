@@ -139,6 +139,8 @@ on:
           - reconcile-bot-pr-runs
           - validate
           - release
+          # CI's own report of a break no agent's pull request will fix (FR-153).
+          - ci-break
       issue-number:
         description: "Issue number (required for refine / implement / triage)"
         required: false
@@ -753,9 +755,10 @@ jobs:
             ${{ env.WORKING_LABEL }}
       # A closed promotion is a decision about the change, not about the pull request: it
       # stays held until somebody says otherwise, or the next promotion cycle re-opens the
-      # same rejected change tomorrow.
+      # same rejected change tomorrow. Except one the promotion route closed because a newer
+      # snapshot replaced it after CI failed, which it marks before closing (FR-153).
       - name: Hold a change whose promotion was refused
-        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true'
+        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:')
         uses: ./.github/actions/add-issue-labels
         with:
           token: ${{ github.token }}
@@ -1426,6 +1429,62 @@ jobs:
           reason: ${{ steps.sync.outputs.reason || (steps.sync.outputs.opened == '0' && 'stages-aligned' || 'acted') }}
           route: sync-stages
           detail: "${{ steps.sync.outputs.opened == '0' && 'Every stage carries the content of the ones after it, or the step log says which pair could not be carried and why.' || format('Opened {0} pull request(s) carrying content back down the chain.', steps.sync.outputs.opened) }}"
+
+  # CI failed on a push to a stage branch, or on a promotion or back-propagation pull request,
+  # and handed it over from inside CI (FR-153). Nothing else would fix it: the gate's agent fixes
+  # an implement pull request, and a snapshot is not changed in place, so a red promotion used to
+  # wait for a person nobody had told (loopscope #512, 25/11/2026). This opens one implement
+  # issue carrying what CI reported, labelled with the App token so its label event starts
+  # implement, and the fix lands in the base branch like any other change. One open at a time:
+  # a second break while one is open is the same break seen from another branch.
+  #
+  # Deterministic, so no worker: whether the run failed, whether the branch is green again and
+  # whether a fix is already open are all questions the forge answers.
+  ci-break:
+    needs: classify
+    if: needs.classify.outputs.route == 'ci-break'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: ci-break
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/open-ci-fix-issue
+            .github/actions/record-outcome
+      - name: Create bot token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Open one implement issue for the break
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ needs.classify.outputs.ci-run-id }}
+          PR: ${{ needs.classify.outputs.pr-number }}
+          BRANCH: ${{ github.event.inputs.base-branch || 'dev' }}
+          BASE_BRANCH: "dev"
+          WORK_LABEL: "implement"
+        run: bash ./.github/actions/open-ci-fix-issue/open-ci-fix-issue.sh
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: ${{ steps.open.outcome == 'failure' && 'failed' || steps.open.outputs.outcome || 'no-action' }}
+          reason: ${{ steps.open.outcome == 'failure' && 'ci-break-failed' || steps.open.outputs.reason || 'ci-recovered' }}
+          route: ci-break
+          subject: ${{ steps.open.outputs.issue && format('#{0}', steps.open.outputs.issue) || '-' }}
+          detail: "${{ steps.open.outcome == 'failure' && 'The CI-break route stopped on an error; the step log says where.' || steps.open.outputs.reason == 'fix-requested' && format('Opened #{0} to fix the CI break in run {1}.', steps.open.outputs.issue, needs.classify.outputs.ci-run-id) || steps.open.outputs.reason == 'duplicate-in-flight' && format('#{0} is already fixing a CI break.', steps.open.outputs.issue) || 'The run did not fail, or its branch is green again; nothing to fix.' }}"
 
   audit-close:
     needs: classify
