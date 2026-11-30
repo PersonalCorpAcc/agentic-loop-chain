@@ -363,6 +363,18 @@ classify_route() {
         release)
           route="release"
           ;;
+        ci-break)
+          # CI failed on a push to a stage branch, or on a promotion or back-propagation pull
+          # request, and no agent's own pull request will fix it. The job re-reads the run and
+          # opens one implement issue for the break (FR-153).
+          if is_issue_number "${INPUT_CI_RUN_ID:-}"; then
+            route="ci-break"
+            ci_run_id="${INPUT_CI_RUN_ID}"
+            if is_issue_number "${INPUT_PR_NUMBER:-}"; then pr_number="${INPUT_PR_NUMBER}"; fi
+          else
+            error="operation 'ci-break' needs a positive ci-run-id, got '${INPUT_CI_RUN_ID:-}'"
+          fi
+          ;;
         *)
           error="unknown operation '${OPERATION:-}'"
           ;;

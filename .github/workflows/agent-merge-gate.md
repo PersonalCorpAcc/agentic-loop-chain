@@ -512,7 +512,7 @@ jobs:
           issue-number: ${{ needs.subject.outputs.comment_target }}
           body: |
             Problems found in PR #${{ needs.subject.outputs.pr }}. ${{ steps.conflicts.outputs.has_conflicts == 'true' && 'Merge conflicts detected.' || 'CI failed.' }}
-            ${{ env.GATE_MODE == 'review' && 'The merge gate is reviewing it and will request the changes it needs.' || 'Bot is working on fixing it.' }}
+            ${{ needs.subject.outputs.promotion == 'true' && 'A promotion is a snapshot and is not fixed in place: CI hands the break to the loop, which opens an issue to fix it in the branch work starts from, and a newer promotion replaces this one once the fix lands (FR-153).' || env.GATE_MODE == 'review' && 'The merge gate is reviewing it and will request the changes it needs.' || 'Bot is working on fixing it.' }}
   validate_output:
     needs: [activation, subject, reserve, agent, safe_outputs]
     if: >
