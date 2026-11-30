@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/gate-review/review-blocked.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/gate-review/review-blocked.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Does a change request hold this pull request for a person? Writes `review_blocked=true|false`.
 #
@@ -11,8 +11,10 @@
 # latest decisive review -- and the ones the gate wrote, a bot's review carrying its marker, are
 # set aside. Anything left is a person's, and blocks, as it always did.
 #
-# Inputs: REPO, PR, GH_TOKEN, GATE_REVIEW_MARKER. A read that fails three times is not blocked,
-# as before: the agent re-reads the review state itself before any merge.
+# Inputs: REPO, PR, GH_TOKEN, GATE_REVIEW_MARKER. Fails closed (FR-156): a review decision that
+# cannot be read in three tries blocks, because nothing else re-reads it before a merge, and a
+# change request nobody could read is not one nobody made. The gate then leaves the pull request
+# alone and the next CI event or sweep asks again.
 
 set -euo pipefail
 
@@ -30,12 +32,20 @@ if [ -z "${PR:-}" ]; then
 fi
 
 decision=""
+read_ok=false
 for _ in 1 2 3; do
   if decision=$(gh pr view "$PR" --repo "$REPO" --json reviewDecision --jq '.reviewDecision // ""'); then
+    read_ok=true
     break
   fi
   sleep "${REVIEW_POLL_SECONDS:-5}"
 done
+
+if [ "$read_ok" != true ]; then
+  echo "::warning::Could not read the review decision on PR #${PR} in three tries; the gate leaves it alone until it can."
+  echo "review_blocked=true" >>"$out"
+  exit 0
+fi
 
 if [ "$decision" != CHANGES_REQUESTED ]; then
   echo "review_blocked=false" >>"$out"

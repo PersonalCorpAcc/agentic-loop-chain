@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/label-estimates/label-estimates.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/label-estimates/label-estimates.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Turn the estimate refine wrote into each body into an `sp-N` label: the parent always, and
 # under a split every child too. Estimates become labels here rather than in the agent, because
@@ -13,6 +13,14 @@
 
 set -euo pipefail
 
+# The profile's scheme (001 FR-050, 007 FR-171): off, no label; on, its scale and its prefix.
+if [ "${ESTIMATION_ENABLED:-false}" != true ]; then
+  echo "Estimation is off in this repository's profile; no estimate labels."
+  exit 0
+fi
+: "${ESTIMATION_SCALE:?label-estimates: ESTIMATION_SCALE is required when estimation is on}"
+: "${ESTIMATION_LABEL_PREFIX:?label-estimates: ESTIMATION_LABEL_PREFIX is required when estimation is on}"
+
 label_one() {
   local issue="$1"
   local body points
@@ -25,17 +33,17 @@ label_one() {
     echo "::warning::#$issue carries no estimate marker; no points label applied."
     return 0
   fi
-  case "$points" in
-    1|2|3|5|8|13|21) ;;
-    *) echo "::warning::#$issue estimate '$points' is not a Fibonacci point value; skipping."; return 0 ;;
+  case " $ESTIMATION_SCALE " in
+    *" $points "*) ;;
+    *) echo "::warning::#$issue estimate '$points' is not on the scale ($ESTIMATION_SCALE); skipping."; return 0 ;;
   esac
   # A re-refine re-estimates, so the previous value must not linger beside the new one.
-  for old in $(gh issue view "$issue" --repo "$REPO" --json labels --jq '.labels[].name | select(startswith("sp-"))'); do
-    [ "$old" = "sp-$points" ] || gh issue edit "$issue" --repo "$REPO" --remove-label "$old" >/dev/null
+  for old in $(gh issue view "$issue" --repo "$REPO" --json labels --jq ".labels[].name | select(startswith(\"${ESTIMATION_LABEL_PREFIX}\"))"); do
+    [ "$old" = "${ESTIMATION_LABEL_PREFIX}${points}" ] || gh issue edit "$issue" --repo "$REPO" --remove-label "$old" >/dev/null
   done
-  gh label create "sp-$points" --repo "$REPO" --color BFD4F2 \
-    --description "Story points: $points (about $points human days)" >/dev/null 2>&1 || true
-  gh issue edit "$issue" --repo "$REPO" --add-label "sp-$points" >/dev/null
+  gh label create "${ESTIMATION_LABEL_PREFIX}${points}" --repo "$REPO" --color BFD4F2 \
+    --description "Estimate: $points" >/dev/null 2>&1 || true
+  gh issue edit "$issue" --repo "$REPO" --add-label "${ESTIMATION_LABEL_PREFIX}${points}" >/dev/null
   echo "#$issue estimated at $points point(s)"
 }
 
