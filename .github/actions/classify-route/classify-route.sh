@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/classify-route.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/classify-route.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 # Classify one GitHub event into exactly one route. Pure: no network, no gh calls, so
 # verify-route-matrix.sh can source this file and exercise the same code the router runs.
 #
@@ -50,6 +50,25 @@ readonly PROMOTE_CRON="41 * * * *"
 # FR-027). A failed CI run already reaches the gate whoever opened the pull request; with this
 # on, a green one on a person's pull request does too.
 readonly SHADOW_HUMAN_PULL_REQUESTS="false"
+# The profile's label names (001 FR-012, 007 FR-169). The routing below is written in the default
+# vocabulary -- bot-working, review, triage, refine, implement, merge-gate -- so the event's label and
+# the issue's labels are translated into it first. A repository with its own names routes the same.
+readonly WORKING_NAME="bot-working"
+readonly REVIEW_NAME="review"
+readonly TRIAGE_NAME="triage"
+readonly REFINE_NAME="refine"
+readonly IMPLEMENT_NAME="implement"
+readonly MERGE_GATE_NAME="merge-gate"
+canonical_label() {
+  local name pair
+  for pair in "$WORKING_NAME=bot-working" "$REVIEW_NAME=review" "$TRIAGE_NAME=triage" "$REFINE_NAME=refine"     "$IMPLEMENT_NAME=implement" "$MERGE_GATE_NAME=merge-gate"; do
+    name="${pair%=*}"
+    if [ -n "$name" ] && [ "$1" = "$name" ]; then printf '%s
+' "${pair##*=}"; return; fi
+  done
+  printf '%s
+' "$1"
+}
 
 has_label() {
   jq -e --arg name "$1" 'index($name)' >/dev/null 2>&1 <<<"${ISSUE_LABELS:-[]}"
@@ -80,6 +99,13 @@ is_issue_number() {
 }
 
 classify_route() {
+  # Into the default vocabulary first (FR-169).
+  LABEL="$(canonical_label "${LABEL:-}")"
+  ISSUE_LABELS="$(jq -c --arg w "$WORKING_NAME" --arg r "$REVIEW_NAME" --arg t "$TRIAGE_NAME" --arg f "$REFINE_NAME" \
+    --arg i "$IMPLEMENT_NAME" --arg g "$MERGE_GATE_NAME" \
+    'def is($n): $n != "" and . == $n;
+     map(if is($w) then "bot-working" elif is($r) then "review" elif is($t) then "triage" elif is($f) then "refine"
+         elif is($i) then "implement" elif is($g) then "merge-gate" else . end)' <<<"${ISSUE_LABELS:-[]}" 2>/dev/null || printf '%s' "${ISSUE_LABELS:-[]}")"
   local route="none" error=""
   local issue_number="" pr_number="" ci_conclusion="" ci_run_id="" merge_gate_attempts="0" implement_attempts="0"
   local refine_mode="" triage_mode="" trigger_kind=""

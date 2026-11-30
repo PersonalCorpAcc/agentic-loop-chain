@@ -120,3 +120,10 @@ canary:
 constitution:
   entry: AGENTS.md
   docs: [ARCHITECTURE.md]
+
+# Kept from before estimation was a profile value (007 FR-171, 30/11/2026).
+estimation:
+  enabled: true
+  scale: ["1", "2", "3", "5", "8", "13", "21"]
+  labelPrefix: sp-
+  unitWording: "points (~N human days)"

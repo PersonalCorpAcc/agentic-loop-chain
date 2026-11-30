@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/nudge-reconcile/nudge-reconcile.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/nudge-reconcile/nudge-reconcile.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Start the reconcile belt from any router run when none has started for STALE_MINUTES (FR-138).
 #
@@ -13,7 +13,16 @@
 #
 # Reads: REPO, GH_TOKEN, DEFAULT_BRANCH, RECONCILE_CRON (the belt's schedule, empty when it is
 #        off), STALE_MINUTES (default 30); NOW (epoch seconds) for tests.
+# Writes outcome= and reason= to GITHUB_OUTPUT, for the job's outcome line (FR-173): it runs on
+# almost every router run, and wrote none, so a day's outcome lines undercounted the runs.
 set -euo pipefail
+
+out="${GITHUB_OUTPUT:-/dev/null}"
+finish() {
+  printf 'outcome=%s\nreason=%s\n' "$1" "$2" >>"$out"
+  echo "$3"
+  exit 0
+}
 
 now="${NOW:-$(date -u +%s)}"
 stale="${STALE_MINUTES:-30}"
@@ -31,19 +40,20 @@ latest="$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?per_page=10
 if [ -n "$latest" ]; then
   IFS=$'\t' read -r status created <<<"$latest"
   if [ "$status" != completed ]; then
-    echo "A reconcile belt is already $status; nothing to start."
-    exit 0
+    finish no-action belt-recent "A reconcile belt is already $status; nothing to start."
   fi
   age=$(( (now - $(date -u -d "$created" +%s)) / 60 ))
   if [ "$age" -lt "$stale" ]; then
-    echo "The last reconcile belt started ${age}m ago (under ${stale}m); nothing to start."
-    exit 0
+    finish no-action belt-recent "The last reconcile belt started ${age}m ago (under ${stale}m); nothing to start."
   fi
   echo "The last reconcile belt started ${age}m ago; starting one."
 else
   echo "No reconcile belt on record; starting one."
 fi
 
-gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-  -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=reconcile-bot-pr-runs" >/dev/null ||
-  echo "::warning::Could not start the reconcile belt; the next router run will try again."
+if gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
+  -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=reconcile-bot-pr-runs" >/dev/null; then
+  finish acted dispatched "Started a reconcile belt."
+fi
+# Not red: the job never fails the router run, and the outcome line already says it failed.
+finish failed dispatch-refused "Could not start the reconcile belt; the next router run will try again."

@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/arm-auto-merge.sh. Profile digest: 971155b21f32. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/arm-auto-merge.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # A rule is holding the pull request, and a rule can still be satisfied (FR-080): mark it
 # ready, so the forge merges it when the required review or check arrives.
 #
-# Environment: GH_TOKEN, REPO, PR, MERGE_METHOD, REFUSAL (the forge's reason).
+# Armed on the assessed head only (FR-155): `--match-head-commit` makes the forge refuse to arm
+# a pull request whose head has moved since the gate read it, and no head means no arming.
+#
+# Environment: GH_TOKEN, REPO, PR, MERGE_METHOD, HEAD_SHA (the assessed head), REFUSAL (the
+# forge's reason).
 # Outputs: armed, arm_error (when it could not be armed).
 
 set -euo pipefail
 # The method is the profile's, chosen here rather than at merge time because with
 # auto-merge the forge performs the merge later and takes the method now.
-if armed="$(gh pr merge "$PR" --repo "$REPO" "--${MERGE_METHOD}" --auto 2>&1)"; then
+arm() {
+  if ! [[ "${HEAD_SHA:-}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "the gate has no record of which commit it assessed, so it arms nothing."
+    return 1
+  fi
+  gh pr merge "$PR" --repo "$REPO" "--${MERGE_METHOD}" --auto --match-head-commit "$HEAD_SHA" 2>&1
+}
+if armed="$(arm)"; then
   echo "armed=true" >> "$GITHUB_OUTPUT"
   gh pr comment "$PR" --repo "$REPO" --body "The merge gate found nothing to stop this pull request and has marked it ready: ${REFUSAL}
 
