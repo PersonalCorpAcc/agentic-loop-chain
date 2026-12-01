@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-apply-review.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-apply-review.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   # Printed by the prompt as the verification block. Consumers set their own commands.
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
@@ -33,8 +33,11 @@ name: "Agent: Apply Review"
 # Router-only worker. The Work Router owns triggers, classification, and rung 1-2 checks.
 # This workflow receives the classified inputs and runs rung 3+.
 imports:
+  - github/gh-aw/.github/workflows/shared/opencode.md@v1.3.1
   - shared/loop-defaults.md
+  - shared/opencode-ci.md
   - shared/stack-node-pnpm.md
+
 on:
   workflow_call:
     inputs:
@@ -322,15 +325,21 @@ runs-on: ubuntu-24.04
 runs-on-slim: ubuntu-24.04
 
 engine:
-  id: claude
-  args: ["--settings", "/tmp/gh-aw/agent/claude-settings.json"]
+  id: opencode
+  version: "2.0.26"
   # The agent job's own concurrency group, per pull request. The compiler's default is one group per
   # workflow, which serialised this worker across the whole repository whatever the router
   # allowed; the router's caller job owns the real limit (review WF-06).
   concurrency:
     group: "gh-aw-apply-review-${{ inputs.pr-number }}"
     cancel-in-progress: false
-model: claude-sonnet-5
+  env:
+    # The gateway's endpoint, and only where there is a gateway. Under an engine that calls
+    # its own host the whole block goes, this comment with it: a variable naming a gateway
+    # that is not there configures nothing and reads as though it does (FR-076).
+    OPENAI_BASE_URL: https://api.anthropic.com/v1
+
+model: openai/claude-sonnet-5
 
 max-turns: 300
 max-turn-cache-misses: 3000
@@ -351,16 +360,6 @@ steps:
   # Under an engine with a stop hook the session cannot finish while the verify command fails;
   # it is refused three times at most, then may end, and the gate still checks CI (feature 007
   # X10, FR-026). The settings file is the engine's; the hook is a managed script.
-  - name: Hand the verify command to the session's stop hook
-    env:
-      VERIFY: ${{ env.VERIFY_COMMANDS }}
-    run: |
-      set -euo pipefail
-      mkdir -p /tmp/gh-aw/agent
-      printf '%s\n' "$VERIFY" > /tmp/gh-aw/agent/verify-command
-      cat > /tmp/gh-aw/agent/claude-settings.json <<'JSON'
-      {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .github/actions/verify-on-stop/verify-on-stop.sh","timeout":1200}]}]}}
-      JSON
   - name: Fetch the whole review conversation and the diff
     env:
       GH_TOKEN: ${{ github.token }}
