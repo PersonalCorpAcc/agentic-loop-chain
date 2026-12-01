@@ -1,11 +1,13 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-refine.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-refine.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   PLAN_EXPLORE_SKILL: plan-explore
   PLAN_STORY_SKILL: plan-story
   PLAN_STORY_COMMAND: plan-story
   REFINE_LABEL: refine
+  # How long a run whose setup failed waits before the sweep tries it again (009 FR-011).
+  CONFIG_RETRY_HOURS: "24"
   REFINED_LABEL: refined
   WORKING_LABEL: bot-working
   IMPLEMENT_LABEL: implement
@@ -27,6 +29,11 @@ env:
   SPLIT_CHILDREN_PREFIX: "<!-- split-into: "
   SPLIT_THRESHOLD: "8"
   MAX_SPLIT_CHILDREN: "6"
+  # The size an issue may be before it must split or go back to its author (feature 009 FR-019),
+  # measured by the same action the audit's filing uses. 0 is off, the default.
+  ISSUE_MAX_BYTES: "0"
+  ISSUE_MAX_WORK_UNITS: "0"
+  ISSUE_SIZE_PATH: /tmp/gh-aw/agent/issue-size.json
   INCOMPLETE_COMMENT: "Automated refinement ended without an outcome, and not for a reason that passes on its own, so the issue is flagged for review."
   # What an incomplete run is retried on (FR-113): a short run the provider did not refuse looks
   # like an outage, and the provider's own refusal words say it is the account instead.
@@ -83,12 +90,33 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      open: ${{ steps.open.outputs.open }}
     steps:
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A queued run starts long after its dispatch, and the issue may be closed by then: no model
+      # is started on a closed issue, and nothing is reserved on it (feature 009 FR-018).
+      - name: Require the issue to be open
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+        run: bash ./.github/actions/require-open-issue/require-open-issue.sh
+      - name: Record that a closed issue was left alone
+        if: steps.open.outputs.open != 'true'
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: no-action
+          reason: no-eligible-change
+          route: refine
+          subject: "#${{ inputs.issue-number }}"
+          detail: "The issue is not open, or its state could not be read, so no agent was started on it."
       - name: Create bot token
+        if: steps.open.outputs.open == 'true'
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
@@ -107,12 +135,14 @@ jobs:
       # this label event, because the worker is already running. authorize-bot-work.yml still
       # uses the app token, which is the event that starts a human-labelled issue.
       - name: Mark the issue as in progress
+        if: steps.open.outputs.open == 'true'
         uses: ./.github/actions/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Clear the human-needed flag
+        if: steps.open.outputs.open == 'true'
         uses: ./.github/actions/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -316,42 +346,39 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      - name: Release the issue
+      # A setup fault, not the issue's: the issue keeps its label and is parked with a marker the
+      # sweep reads, and tried again every CONFIG_RETRY_HOURS. A failed activation costs no model
+      # run, so the retry is cheap, and the work restarts by itself once the setup is fixed. It
+      # used to wait for a person to notice the fix had landed (009 FR-011).
+      - name: Release the reservation
         uses: ./.github/actions/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
-          labels: |
-            ${{ env.WORKING_LABEL }}
-            ${{ env.REFINE_LABEL }}
-      - name: Hand it to a person
-        uses: ./.github/actions/add-issue-labels
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.REVIEW_LABEL }}
-      - name: Say why
+          labels: ${{ env.WORKING_LABEL }}
+      - name: Say why, and that it will be tried again
         uses: ./.github/actions/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           body: |
-            ${{ env.REFINE_MARKER }}
-            The refine run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue, and a retry would stop the same way. The run's activation job says what it could not do. Once that is fixed, remove `${{ env.REVIEW_LABEL }}` and add `${{ env.REFINE_LABEL }}` again.
+            <!-- agent-retry-pending: refine configuration -->
+            The refine run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue. The run's activation job says what it could not do. The issue keeps `${{ env.REFINE_LABEL }}` and is tried again every ${{ env.CONFIG_RETRY_HOURS }} hours until the setup is fixed; the loop's digest lists it until then.
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'activation-failed' }}
           route: refine
           subject: "#${{ inputs.issue-number }}"
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue is released and handed to a person.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue keeps its label and is tried again once the retry window passes.' }}"
   incomplete:
-    needs: [activation, agent, safe_outputs, validate_output]
+    needs: [activation, agent, safe_outputs, validate_output, reserve]
     if: >
       always() &&
+      needs.reserve.outputs.open == 'true' &&
       (
         needs.agent.result != 'success' ||
         needs.safe_outputs.result != 'success' ||
@@ -435,6 +462,9 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           ref: ${{ github.event.repository.default_branch }}
+  agent:
+    needs: [reserve]
+    if: needs.reserve.outputs.open == 'true'
 
 if: inputs.issue-number != ''
 
@@ -488,6 +518,15 @@ steps:
       token: ${{ github.token }}
       issue-number: ${{ inputs.issue-number }}
       output-path: ${{ env.ISSUE_CONTEXT_PATH }}
+  # Rung 3: the issue's size against the profile's limits, a fact the split decision reads
+  # rather than one the model counts (feature 009 FR-019).
+  - name: Measure the issue against the size limits
+    uses: ./.github/actions/measure-issue-size
+    with:
+      context-file: ${{ env.ISSUE_CONTEXT_PATH }}
+      max-bytes: ${{ env.ISSUE_MAX_BYTES }}
+      max-work-units: ${{ env.ISSUE_MAX_WORK_UNITS }}
+      output-path: ${{ env.ISSUE_SIZE_PATH }}
 
 # Each run's OpenTelemetry GenAI spans -- duration, tokens, model, outcome; never prompt or
 # response content -- go to the profile's OTLP endpoint (feature 007 X14, FR-074).
@@ -529,7 +568,7 @@ timeout-minutes: 40
    producing artifacts.
 
    The agent kit's skills are files at `.agents/skills/<name>/SKILL.md` and its commands at
-   `.opencode/commands/<name>.md`. Where your tools have no skill or command by that name, read
+   `.agents/commands/<name>.md`. Where your tools have no skill or command by that name, read
    that file and follow it; it is the same instruction. Do not stop or search for it elsewhere.
 
    Split the issue into work units first. If the issue body is a bullet list of distinct tasks
@@ -654,6 +693,12 @@ timeout-minutes: 40
    single story and say so in one sentence in the body, under the estimate. An honest 8 is more
    useful than three fake threes that each break the build.
 
+   **The size limit overrides the estimate.** Read `${{ env.ISSUE_SIZE_PATH }}`, which holds the
+   issue's measured size against this repository's limits. If its `oversize` is `true`, the issue
+   is too big to refine as one story whatever you estimated: split it as above, and if it
+   genuinely does not split, take the **Questions remain** outcome instead and ask the author to
+   narrow it, quoting its `reason`. Never keep an oversize issue as a single complete story.
+
 8. **Record the estimate only if estimation is on.** Estimation is `${{ env.ESTIMATION_ENABLED }}`.
 
    If that is `true`, round your size to the nearest value on this scale:
@@ -705,8 +750,8 @@ timeout-minutes: 40
     - If the array includes the exact label `future`: `Refinement complete. The implement label has been added. Implementation is paused until the future label is removed.`
     - Otherwise: `Refinement complete. The implement label has been added and the implement workflow will start shortly.`
 
-    **The story was split.** You estimated ${{ env.SPLIT_THRESHOLD }} or more and found real
-    seams. Call `create_issue` once per child, then `update_issue` on the parent
+    **The story was split.** You estimated ${{ env.SPLIT_THRESHOLD }} or more, or the issue was over
+    its size limit, and found real seams. Call `create_issue` once per child, then `update_issue` on the parent
     (`issue_number: ${{ inputs.issue-number }}`) with the summary and the checklist, then `add_comment` with `${{ env.REFINE_MARKER }}`, then
     `${{ env.SAFE_OUTPUT_COMMENT_PREFIX }}`, then one sentence naming the estimate you gave the
     whole and how many children you wrote. The children carry the work forward; the parent stays

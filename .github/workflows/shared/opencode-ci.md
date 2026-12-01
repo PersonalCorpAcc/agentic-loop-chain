@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/opencode-ci.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/shared/opencode-ci.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   RTK_VERSION: "0.44.1"
   RTK_SHA256: "986f29704469b3d1051e2474105c6c75ab8b73651068dcd61612c1fb3938ad95"
@@ -99,7 +99,8 @@ pre-agent-steps:
   # NOTE: playwright-cli and SQL Server startup steps are not part of the shared CI
   # baseline. The agent path captures no visual evidence: it cannot reach a browser
   # from inside the awf sandbox, and a screenshot with no baseline to compare against
-  # gated nothing. Run /ops-evidence locally when a change warrants screenshots. If
+  # gated nothing. Screenshots are the `evidence` template's job, outside the agent, from the
+  # change's verification plan (feature 009 FR-027). If
   # you need playwright-cli or SQL Server inside the agent sandbox for other reasons,
   # add them as consumer-specific steps after the shared baseline.
 

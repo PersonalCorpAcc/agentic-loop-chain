@@ -1,11 +1,15 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-audit.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   REPO_AUDIT_SKILL: repo-audit
   REPO_AUDIT_COMMAND: repo-audit
   PLAN_STORY_SKILL: plan-story
   AUDIT_MARKER: "<!-- agent-audit -->"
+  # The size a filed report may be, by the same measure refine's guard reads (feature 009 FR-019).
+  # 0 is off, the default: the report holds five to seven findings, as it always has.
+  ISSUE_MAX_BYTES: "0"
+  ISSUE_MAX_WORK_UNITS: "0"
   GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
   GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
   GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
@@ -21,7 +25,8 @@ description: |
   The router owns the weekly Monday schedule and manual dispatch.
 
   The `skip-if-match` below is backpressure, so the audit stops filing reports while three
-  are still unactioned.
+  are still unactioned. A report nobody touched for `limits.staleAuditDays` is labelled
+  `labels.staleAudit` by audit-close and stops holding a slot (feature 009 FR-020).
 
 name: "Agent: Audit"
 
@@ -42,9 +47,9 @@ on:
         type: string
         default: manual
 
-  # Rung 1. Do not pile reports on top of unactioned reports.
+  # Rung 1. Do not pile reports on top of unactioned reports. A stale one no longer counts.
   skip-if-match:
-    query: "is:issue is:open label:audit"
+    query: "is:issue is:open label:audit -label:stale-audit"
     max: 3
 
 runs-on: ubuntu-24.04
@@ -117,6 +122,22 @@ jobs:
             audit
             bug
             refine
+      # The same measure refine's guard reads (FR-019). An oversize report is still filed --
+      # its findings are not thrown away -- and refine, which it goes to next, must split it.
+      - name: Measure the filed report
+        id: size
+        if: needs.safe_outputs.outputs.created_issue_number != ''
+        uses: ./.github/actions/measure-issue-size
+        with:
+          token: ${{ github.token }}
+          issue-number: ${{ needs.safe_outputs.outputs.created_issue_number }}
+          max-bytes: ${{ env.ISSUE_MAX_BYTES }}
+          max-work-units: ${{ env.ISSUE_MAX_WORK_UNITS }}
+      - name: Say an oversize report goes to refine to be split
+        if: steps.size.outputs.oversize == 'true'
+        env:
+          REASON: ${{ steps.size.outputs.reason }}
+        run: echo "::warning::The audit report is over the size limit (${REASON}); refine must split it."
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
@@ -144,7 +165,7 @@ timeout-minutes: 45
    repository. Do not modify any file, do not commit, and do not push.
 
    The agent kit's skills are files at `.agents/skills/<name>/SKILL.md` and its commands at
-   `.opencode/commands/<name>.md`. Where your tools have no skill or command by that name, read
+   `.agents/commands/<name>.md`. Where your tools have no skill or command by that name, read
    that file and follow it; it is the same instruction. Do not stop or search for it elsewhere.
 
   2. Apply repository documentation and established conventions while auditing. Focus on
@@ -192,6 +213,10 @@ timeout-minutes: 45
    **Section 1 , All findings:** A numbered list of every finding (5-7) with its score,
    file path, and a one-line description. Order by score descending.
 
+   The report has a size limit: at most ${{ env.ISSUE_MAX_WORK_UNITS }} findings and
+   ${{ env.ISSUE_MAX_BYTES }} bytes, where 0 means no limit. When a limit is set, keep the
+   highest-scored findings that fit and drop the rest; never pad a finding to reach five.
+
    **Section 2 , Top 3 to implement:** Call skill("${{ env.PLAN_STORY_SKILL }}") and refine the top 3
    findings by score into user stories in Mike Cohn's As a / I want to / so that format
    with Given/When/Then acceptance criteria, edge cases, and likely files to change. Mark
@@ -211,7 +236,7 @@ timeout-minutes: 45
 ```mermaid
 flowchart TD
     auditStart("Work Router<br/>audit route<br/>(Mondays or dispatch)") --> auditBackpressure
-    auditBackpressure["Backpressure (rung 1)<br/>Fewer than 3 open reports?"] -->|✓| auditTracked
+    auditBackpressure["Backpressure (rung 1)<br/>Fewer than 3 open reports not stale?"] -->|✓| auditTracked
     auditBackpressure -.->|✗| auditIdle
     auditTracked("Tracked (rung 3)<br/>Open issue titles to disk") --> auditRun
     auditRun("Audit<br/>/${{ env.REPO_AUDIT_COMMAND }}, read-only") -->|✓| auditTriage
