@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -1477,7 +1477,7 @@ done < <(sed -n '/^      operation:/,/^      issue-number:/p' "$ROUTER_YML" |
 #
 # A worker the repository did not select is skipped rather than failed -- which capabilities
 # are installed is a different question, asked elsewhere.
-readonly ROUTE_MODELS="agent-implement.md=claude-sonnet-5 agent-refine.md=claude-sonnet-5 agent-triage.md=claude-sonnet-5 agent-apply-review.md=claude-sonnet-5 agent-merge-gate.md=claude-sonnet-5 agent-audit.md=claude-sonnet-5 agent-release.md=claude-sonnet-5"
+readonly ROUTE_MODELS="agent-implement.md=openai/claude-sonnet-5 agent-refine.md=openai/claude-sonnet-5 agent-triage.md=openai/claude-sonnet-5 agent-apply-review.md=openai/claude-sonnet-5 agent-merge-gate.md=openai/claude-sonnet-5 agent-audit.md=openai/claude-sonnet-5 agent-release.md=openai/claude-sonnet-5"
 
 for pair in $ROUTE_MODELS; do
   worker="${HERE}/../../workflows/${pair%%=*}"
@@ -1501,8 +1501,8 @@ done
 # every other engine the framework still declares it in the lock for its own OAuth-token
 # probe. Scanning generated output would fail four engines for a name the framework chose,
 # and the lock is derived from the sources this does scan.
-readonly ENGINE_ID="claude"
-readonly FOREIGN_CREDENTIAL_VARS="CODEX_API_KEY COPILOT_GITHUB_TOKEN GEMINI_API_KEY OPENAI_API_KEY"
+readonly ENGINE_ID="opencode"
+readonly FOREIGN_CREDENTIAL_VARS="ANTHROPIC_API_KEY COPILOT_GITHUB_TOKEN GEMINI_API_KEY"
 
 engine_scan_files() {
   local candidate

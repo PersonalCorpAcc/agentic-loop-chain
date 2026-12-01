@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/label-estimates/label-estimates.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/label-estimates/label-estimates.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Turn the estimate refine wrote into each body into an `sp-N` label: the parent always, and
 # under a split every child too. Estimates become labels here rather than in the agent, because

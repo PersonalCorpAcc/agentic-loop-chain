@@ -19,7 +19,9 @@ runners:
   ci: [ubuntu-24.04]
 
 llm:
-  engine: claude
+  engine: opencode
+  provider: anthropic-compat
+  baseUrl: https://api.anthropic.com/v1
   model: claude-sonnet-5
   secret: ANTHROPIC_API_KEY
 
@@ -70,8 +72,8 @@ branching:
   # is absent on purpose: production is a person's to land, and saying so here means the loop
   # declines even where the forge would allow it. The shipped default is `off`.
   autoMerge:
-    mode: always
-    targets: [dev, test]
+    mode: off
+    targets: []
 
 # What the forge is asked to enforce, which is a different thing from what the loop does
 # (FR-085). Rendered by `workflows protection`, applied by a person, and checked by

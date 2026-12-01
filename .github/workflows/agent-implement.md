@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -43,7 +43,7 @@ env:
   # How this repository's engine says it will not bill the request. An extended regular
   # expression, from the engine table, because the wording and the code belong to the
   # provider and this package runs five of them (FR-087).
-  REFUSAL_SIGNATURE: "billing_error|credit balance is too low|authentication_failed|invalid api key"
+  REFUSAL_SIGNATURE: "insufficient_quota|billing_error|credit balance is too low|payment_required|authentication_failed|invalid_api_key|invalid api key"
   INCOMPLETE_COMMENT: "Automated implementation ran and ended without an outcome. The issue is released and flagged for review: a run that got this far and still failed will fail the same way again."
   ISSUE_CONTEXT_PATH: /tmp/gh-aw/agent/implementation-context.json
   # The kit resolves a commit identity from `git config` first and from this second, and
@@ -77,8 +77,11 @@ name: "Agent: Implement Issue"
 # Shared: network policy only. This workflow owns its Safe Outputs and OpenCode configuration.
 # permissions, engine, model and runs-on cannot be shared , see shared/loop-defaults.md.
 imports:
+  - github/gh-aw/.github/workflows/shared/opencode.md@v1.3.1
   - shared/loop-defaults.md
+  - shared/opencode-ci.md
   - shared/stack-node-pnpm.md
+
 on:
   workflow_call:
     inputs:
@@ -705,15 +708,21 @@ runs-on: ubuntu-24.04
 runs-on-slim: ubuntu-24.04
 
 engine:
-  id: claude
-  args: ["--settings", "/tmp/gh-aw/agent/claude-settings.json"]
+  id: opencode
+  version: "2.0.26"
   # The agent job's own concurrency group. The compiler's default is one group per workflow,
   # so every implement agent in the repository queued behind the last whatever the router
   # allowed; per issue, the router's implement lanes are the only limit (20/11/2026).
   concurrency:
     group: "gh-aw-implement-${{ inputs.issue-number }}"
     cancel-in-progress: false
-model: claude-sonnet-5
+  env:
+    # The gateway's endpoint, and only where there is a gateway. Under an engine that calls
+    # its own host the whole block goes, this comment with it: a variable naming a gateway
+    # that is not there configures nothing and reads as though it does (FR-076).
+    OPENAI_BASE_URL: https://api.anthropic.com/v1
+
+model: openai/claude-sonnet-5
 
 max-turns: 3000
 max-turn-cache-misses: 3000
@@ -735,17 +744,6 @@ steps:
   # Under an engine with a stop hook the session cannot finish while the verify command fails;
   # it is refused three times at most, then may end, and the gate still checks CI (feature 007
   # X10, FR-026). The settings file is the engine's; the hook is a managed script.
-  - name: Hand the verify command to the session's stop hook
-    env:
-      VERIFY: ${{ env.VERIFY_COMMANDS }}
-    run: |
-      set -euo pipefail
-      mkdir -p /tmp/gh-aw/agent
-      printf '%s\n' "$VERIFY" > /tmp/gh-aw/agent/verify-command
-      cat > /tmp/gh-aw/agent/claude-settings.json <<'JSON'
-      {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .github/actions/verify-on-stop/verify-on-stop.sh","timeout":1200}]}]}}
-      JSON
-
 # The pipeline refuses to start without its specification tool, and it is right to: every phase
 # after exploration writes through it. It used to arrive only through the OpenCode engine's own
 # import, so under any other engine the tool was never there, and the kit's precondition stopped
