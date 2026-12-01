@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/authorize-bot-work.yml. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/authorize-bot-work.yml. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 # Human adds a work label → validates permission → bot adds the working label
 # This ensures the bot is the actor for all agentic workflows.
 #
@@ -26,7 +26,7 @@ jobs:
        github.event.label.name == 'refine') &&
       github.event.issue.state == 'closed' &&
       !endsWith(github.actor, '[bot]')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       issues: write
@@ -52,7 +52,7 @@ jobs:
       !contains(github.event.issue.labels.*.name, 'review') &&
       !endsWith(github.actor, '[bot]') &&
       github.event.issue.state == 'open'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
       group: authorize-${{ github.event.issue.number }}

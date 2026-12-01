@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.yml. Profile digest: 17f1b2cbe614. Template digest: 1a79b53e61b7. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.yml. Profile digest: b490e8b83670. Template digest: 59421498baa1. Update with `workflows update --force`; consumer edits may be overwritten.
 name: Canary cycle
 
 # The canary: once a day, one fixed trivial change carried by the loop from an issue to the
@@ -101,11 +101,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.cycle.outputs.reason == 'acted' && 'acted' || 'failed' }}
-          reason: ${{ steps.cycle.outputs.reason || 'assertion-failed' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.cycle.outputs.reason == 'acted' && 'acted' || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.cycle.outputs.reason || 'assertion-failed' }}
           route: canary
           subject: ${{ steps.cycle.outputs.issue && format('#{0}', steps.cycle.outputs.issue) || '-' }}
-          detail: ${{ steps.cycle.outputs.detail || 'The cycle stopped before it could say why; its step log is the answer.' }}
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.cycle.outputs.detail || 'The cycle stopped before it could say why; its step log is the answer.' }}"
       # One issue about a failing canary, not one per failure: a red day comments on the open
       # one, and a green day closes it, so its history is the canary's history.
       - name: Keep one issue about a failing canary

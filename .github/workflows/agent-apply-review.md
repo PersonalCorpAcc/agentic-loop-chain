@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-apply-review.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-apply-review.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   # Printed by the prompt as the verification block. Consumers set their own commands.
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
@@ -33,7 +33,7 @@ name: "Agent: Apply Review"
 # Router-only worker. The Work Router owns triggers, classification, and rung 1-2 checks.
 # This workflow receives the classified inputs and runs rung 3+.
 imports:
-  - shared/platform-defaults.md
+  - shared/loop-defaults.md
   - shared/stack-node-pnpm.md
 on:
   workflow_call:
@@ -141,7 +141,10 @@ jobs:
           labels: ${{ env.REVIEW_LABEL }}
   validate_output:
     needs: [activation, subject, agent, safe_outputs]
-    if: always() && needs.agent.result == 'success' && needs.safe_outputs.result == 'success'
+    # Staged, safe_outputs writes nothing, and a red one can be gh-aw refusing a comment whose
+    # depends_on names the push it only previewed (evals #58, 01/12/2026): the push this job
+    # validates and conclude applies was never refused. Skipped or cancelled still stops it.
+    if: always() && needs.agent.result == 'success' && (needs.safe_outputs.result == 'success' || needs.safe_outputs.result == 'failure')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -177,8 +180,10 @@ jobs:
   conclude:
     needs: [activation, subject, agent, safe_outputs, validate_output]
     if: >
+      always() &&
+      needs.subject.result == 'success' &&
       needs.agent.result == 'success' &&
-      needs.safe_outputs.result == 'success' &&
+      (needs.safe_outputs.result == 'success' || needs.safe_outputs.result == 'failure') &&
       needs.validate_output.outputs.valid == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -243,21 +248,29 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
+      # The checkout above takes the App token, so a refused token skipped it and left this job
+      # without the outcome action that says so (T194).
+      - name: Check out the outcome action when the token was refused
+        if: always() && steps.app-token.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/record-outcome
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'handed-to-human' }}
-          reason: ${{ needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'review-requested' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'handed-to-human' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'review-requested' }}
           route: apply-review
           subject: ${{ needs.subject.outputs.pr && format('#{0}', needs.subject.outputs.pr) || '-' }}
-          detail: "${{ needs.validate_output.outputs.outcome == 'implemented' && 'The review feedback was applied to the pull request branch.' || 'The feedback was not applied; the issue carries the review label and the reason.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.validate_output.outputs.outcome == 'implemented' && 'The review feedback was applied to the pull request branch.' || 'The feedback was not applied; the issue carries the review label and the reason.' }}"
   incomplete:
     needs: [activation, subject, agent, safe_outputs, validate_output]
     if: >
       always() &&
       needs.subject.outputs.found == 'true' &&
-      (needs.agent.result != 'success' || needs.safe_outputs.result != 'success' || needs.validate_output.outputs.valid != 'true')
+      (needs.agent.result != 'success' || (needs.safe_outputs.result != 'success' && needs.safe_outputs.result != 'failure') || needs.validate_output.outputs.valid != 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
