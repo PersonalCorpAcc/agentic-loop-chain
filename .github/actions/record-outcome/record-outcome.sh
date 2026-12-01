@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/record-outcome/record-outcome.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -117,6 +117,13 @@ readonly REASONS=(
   activation-failed
   not-authorised
   invalid-input
+  # The loop digest (feature 009 FR-022): the digest issue was rewritten, or it is less than a
+  # day old by the timestamp it carries and nothing was written.
+  digest-written
+  digest-current
+  # The documentation audit is off, or a report or an audit is within docsAudit.everyDays, so
+  # the belt started none (feature 009 FR-028).
+  docs-audit-not-due
 )
 
 in_list() {
@@ -143,7 +150,7 @@ if ! in_list "$OUTCOME" "${OUTCOMES[@]}"; then
 fi
 
 if ! in_list "$REASON" "${REASONS[@]}"; then
-  echo "::error::record-outcome: '${REASON}' is not in the reason enumeration. Add it to loops/actions/record-outcome/record-outcome.sh, where every reader can see the whole list, or use one of: ${REASONS[*]}." >&2
+  echo "::error::record-outcome: '${REASON}' is not in the reason enumeration. Add it to payload/actions/record-outcome/record-outcome.sh, where every reader can see the whole list, or use one of: ${REASONS[*]}." >&2
   exit 1
 fi
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-implement-eligibility/check-eligibility.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/check-implement-eligibility/check-eligibility.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Is this issue one implement should start on now? Writes `eligible=true|false` to
 # GITHUB_OUTPUT, and `blocked_by=#M #N` when open blockers are why it is not.
@@ -16,11 +16,12 @@ labels=$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels
 
 # A queued run executes long after it was dispatched, and the issue can be closed in between.
 # Without this check the run claims a closed issue, burns an agent run on it and opens a pull
-# request nobody asked for.
-state=$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
-if [ "$state" = "CLOSED" ]; then
+# request nobody asked for. The rule every worker shares (009 FR-018); unreadable is not open.
+open="$(REPO="$GITHUB_REPOSITORY" GITHUB_OUTPUT=/dev/stdout \
+  bash "$(dirname "${BASH_SOURCE[0]}")/../require-open-issue/require-open-issue.sh" | sed -n 's/^open=//p' | tail -n 1)"
+if [ "$open" != true ]; then
   echo "eligible=false" >> "$GITHUB_OUTPUT"
-  echo "::notice::Issue #$ISSUE_NUMBER is closed. Automated implementation skipped."
+  echo "::notice::Issue #$ISSUE_NUMBER is not open, or its state could not be read. Automated implementation skipped."
   exit 0
 fi
 

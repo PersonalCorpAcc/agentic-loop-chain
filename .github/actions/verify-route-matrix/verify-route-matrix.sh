@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -26,6 +26,19 @@ source "${HERE}/../classify-route/classify-route.sh"
 
 PASS=0
 FAIL=0
+
+# Projected route selection.
+# Written by @software-factory-dev/loop at install time. The candidate
+# lists come from this file, so a route the catalogue does not name yet stays
+# asserted; the selection below is the only part an install changes.
+# shellcheck disable=SC2034 # read back by the next install's projection
+ROUTE_CANDIDATES="refine implement triage apply-review merge-gate audit docs-audit"
+# shellcheck disable=SC2034 # read back by the next install's projection
+HUMAN_ROUTE_CANDIDATES="refine implement apply-review"
+UNCONDITIONAL_ROUTES="bot-approve audit-close cleanup-artifacts reconcile-bot-pr-runs validate release ci-break base-churn"
+SELECTED_ROUTES="refine implement triage apply-review merge-gate audit"
+SELECTED_HUMAN_ROUTES="refine implement apply-review"
+EXCLUDED_ROUTES="docs-audit"
 
 # Classify one event and read a single field out of the result.
 route_field() {
@@ -1424,7 +1437,7 @@ fi
 # label must pass the authorize gate, or anyone able to comment can start a model run that
 # writes code. Asserted here because removing the gate would otherwise be a silent, one-line
 # change that nothing fails on.
-for route in refine implement apply-review; do
+for route in $SELECTED_HUMAN_ROUTES; do
   if grep -qE "route == '${route}'.*needs\.authorize\.outputs\.trusted == 'true'" "$ROUTER_YML"; then
     PASS=$((PASS + 1))
   else
@@ -1448,8 +1461,7 @@ if [ -f "${HERE}/../../workflows/agent-triage.md" ]; then
   fi
 fi
 
-for route in refine implement triage apply-review merge-gate audit bot-approve \
-  audit-close cleanup-artifacts reconcile-bot-pr-runs validate release ci-break base-churn; do
+for route in $SELECTED_ROUTES $UNCONDITIONAL_ROUTES; do
   if grep -q "route == '${route}'" "$ROUTER_YML"; then
     PASS=$((PASS + 1))
   else
@@ -1477,7 +1489,7 @@ done < <(sed -n '/^      operation:/,/^      issue-number:/p' "$ROUTER_YML" |
 #
 # A worker the repository did not select is skipped rather than failed -- which capabilities
 # are installed is a different question, asked elsewhere.
-readonly ROUTE_MODELS="agent-implement.md=openai/claude-sonnet-5 agent-refine.md=openai/claude-sonnet-5 agent-triage.md=openai/claude-sonnet-5 agent-apply-review.md=openai/claude-sonnet-5 agent-merge-gate.md=openai/claude-sonnet-5 agent-audit.md=openai/claude-sonnet-5 agent-release.md=openai/claude-sonnet-5"
+readonly ROUTE_MODELS="agent-implement.md=openai/claude-sonnet-5 agent-refine.md=openai/claude-sonnet-5 agent-triage.md=openai/claude-sonnet-5 agent-apply-review.md=openai/claude-sonnet-5 agent-merge-gate.md=openai/claude-sonnet-5 agent-audit.md=openai/claude-sonnet-5 agent-docs-audit.md=openai/claude-sonnet-5 agent-release.md=openai/claude-sonnet-5"
 
 for pair in $ROUTE_MODELS; do
   worker="${HERE}/../../workflows/${pair%%=*}"
@@ -1784,6 +1796,184 @@ else
   FAIL=$((FAIL + 1))
   echo "FAIL: a worker carries its own schedule, which GitHub may never deliver:${CLOCKED_WORKERS} (009 SC-004)" >&2
 fi
+# The loop digest is a step of the reconcile belt and nothing else: when the profile turns it on
+# it runs there, after the sweeps, through its own action; it adds no clock of its own and the
+# router keeps one schedule key (009 FR-022, "No new clock", SC-004).
+DIGEST_OK=1
+BELT_BLOCK="$(tr -d '\r' <"$ROUTER_YML" | sed -n '/^  reconcile-bot-pr-runs:$/,/^  [a-z][a-z0-9-]*:$/p')"
+DIGEST_SCRIPT="${HERE}/../loop-digest/loop-digest.sh"
+[ -f "$DIGEST_SCRIPT" ] && [ -f "${HERE}/../loop-digest/action.yml" ] ||
+  { DIGEST_OK=0; echo "FAIL: the loop digest's action is not installed (009 FR-022)" >&2; }
+if tr -d '\r' <"$ROUTER_YML" | grep -q 'uses: ./.github/actions/loop-digest'; then
+  grep -q 'uses: ./.github/actions/loop-digest' <<<"$BELT_BLOCK" ||
+    { DIGEST_OK=0; echo "FAIL: the loop digest runs outside the reconcile belt (009 FR-022)" >&2; }
+  [ "$(grep -c 'uses: ./.github/actions/loop-digest' <<<"$BELT_BLOCK")" -eq 1 ] ||
+    { DIGEST_OK=0; echo "FAIL: the reconcile belt runs the loop digest more than once (009 FR-022)" >&2; }
+fi
+if cat "${HERE}"/../loop-digest/* 2>/dev/null | tr -d '\r' | grep -qE '^ *schedule:'; then
+  DIGEST_OK=0
+  echo "FAIL: the loop digest carries a schedule of its own (009 SC-004)" >&2
+fi
+[ "$(tr -d '\r' <"$ROUTER_YML" | grep -cE '^  schedule:')" -le 1 ] ||
+  { DIGEST_OK=0; echo "FAIL: the router has more than one schedule key (009 SC-004)" >&2; }
+if [ "$DIGEST_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
+
+# Feature 009 FR-019. Refine's guard and the audit's filing measure an issue with the one action,
+# so the two cannot disagree about what "too big" means.
+AUDIT_WORKER_MD="${HERE}/../../workflows/agent-audit.md"
+SIZE_MEASURED=true
+for worker in "$REFINE_MD" "$AUDIT_WORKER_MD"; do
+  [ -f "$worker" ] || continue
+  grep -qF "uses: ./.github/actions/measure-issue-size" "$worker" || SIZE_MEASURED=false
+done
+if [ "$SIZE_MEASURED" = true ] && [ -f "${HERE}/../measure-issue-size/measure-issue-size.sh" ]; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: refine or the audit does not measure an issue's size with measure-issue-size (009 FR-019)" >&2
+fi
+# Feature 009 FR-020. audit-close labels a report nobody actioned, and the audit's backpressure
+# does not count a report so labelled.
+if grep -qF "stale-label: " "$ROUTER_YML" && grep -qF "stale-days: " "$ROUTER_YML" &&
+  { [ ! -f "$AUDIT_WORKER_MD" ] || grep -qE '^ *query: "is:issue is:open label:audit -label:[^"]+"' "$AUDIT_WORKER_MD"; }; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a stale audit report still holds an audit backpressure slot (009 FR-020)" >&2
+fi
+
+# Feature 009 FR-028. The documentation audit: a dispatch routes to it, its caller is wired like
+# every worker's, the belt is what starts it, and 0 (the default) installs no starter at all.
+assert_route "a docs-audit dispatch routes to docs-audit" docs-audit \
+  EVENT=workflow_dispatch OPERATION=docs-audit
+assert "the belt's docs-audit dispatch reports a scheduled trigger" scheduled \
+  "$(route_field trigger-kind EVENT=workflow_dispatch OPERATION=docs-audit INPUT_TRIGGER_KIND=scheduled)"
+DOCS_AUDIT_MD="${HERE}/../../workflows/agent-docs-audit.md"
+DOCS_CALL="$(tr -d '\r' <"$ROUTER_YML" | sed -n '/^  call-docs-audit:/,/^  [a-z]/p')"
+DOCS_BELT="$(tr -d '\r' <"$ROUTER_YML" | sed -n '/^  dispatch-docs-audit:/,/^  [a-z]/p')"
+if [ ! -f "$DOCS_AUDIT_MD" ] || {
+  grep -qF "uses: ./.github/workflows/agent-docs-audit.lock.yml" <<<"$DOCS_CALL" &&
+    grep -qF "permissions: write-all" <<<"$DOCS_CALL" &&
+    grep -qF "group: docs-audit" <<<"$DOCS_CALL" &&
+    grep -qF "uses: ./.github/actions/collect-doc-drift" "$DOCS_AUDIT_MD" &&
+    [ -f "${HERE}/../collect-doc-drift/collect-doc-drift.sh" ]
+}; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: the docs-audit caller is not wired (write-all, its concurrency group), or its worker does not scan for drift first (009 FR-028)" >&2
+fi
+if [ -n "$DOCS_BELT" ]; then
+  DOCS_EVERY="$(sed -n 's/^ *EVERY_DAYS: "\([0-9]*\)"$/\1/p' <<<"$DOCS_BELT")"
+  DOCS_LABEL="$(sed -n 's/^ *REPORT_LABEL: "\(.*\)"$/\1/p' <<<"$DOCS_BELT")"
+  if grep -qF "if: needs.classify.outputs.route == 'reconcile-bot-pr-runs'" <<<"$DOCS_BELT" &&
+    grep -qF "run: bash ./.github/actions/start-docs-audit/start-docs-audit.sh" <<<"$DOCS_BELT" &&
+    [ -f "${HERE}/../start-docs-audit/start-docs-audit.sh" ] && [ -f "$DOCS_AUDIT_MD" ] &&
+    [ "${DOCS_EVERY:-0}" -gt 0 ] && [ -n "$DOCS_LABEL" ] &&
+    tr -d '\r' <"$DOCS_AUDIT_MD" | grep -qE "^  DOCS_AUDIT_LABEL: \"?${DOCS_LABEL}\"?$"; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: the belt's docs-audit starter is not on the belt, has no positive docsAudit.everyDays, or reads another label than the worker files (009 FR-028)" >&2
+  fi
+elif grep -qE 'start-docs-audit|operation\]=docs-audit' "$ROUTER_YML"; then
+  FAIL=$((FAIL + 1))
+  echo "FAIL: docsAudit.everyDays is 0 (off), yet something in the router still starts the documentation audit (009 FR-028)" >&2
+else
+  PASS=$((PASS + 1))
+fi
+# A run whose setup failed is parked for a retry, label kept, and the sweep has its waits and
+# its slow lane (009 FR-010, FR-011).
+if grep -qF 'SLOW_RETRY_DAYS=' "$ROUTER_YML" && grep -qF 'CONFIG_RETRY_HOURS=' "$ROUTER_YML" &&
+  { [ ! -f "$IMPLEMENT_WORKER_MD" ] || grep -qF "<!-- agent-retry-pending: implement configuration -->" "$IMPLEMENT_WORKER_MD"; }; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a run whose setup failed is handed to a person for good, or the sweep has no slow lane (009 FR-010, FR-011)" >&2
+fi
+# A red CI run that is not the change's is re-run or waited out, and a pull request the gate gave
+# up on is told so (009 FR-012 to FR-014).
+if grep -qF 'CI_RERUNS=' "$ROUTER_YML" && grep -qF 'RED_BASE_WAIT_HOURS=' "$ROUTER_YML" &&
+  grep -q '^announce_stranded()' "$SWEEP_SH" && grep -q '^rerun_if_runner_lost()' "$SWEEP_SH"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: the belt hands the gate a red run that is not the change's, or strands a pull request in silence (009 FR-012 to FR-014)" >&2
+fi
+# The evidence capture runs the repository's code and a browser, so it holds no secret; only the
+# publish job has the App's token (009 FR-027). Checked where the template is installed.
+EVIDENCE_YML="${HERE}/../../workflows/evidence.yml"
+if [ ! -f "$EVIDENCE_YML" ] || {
+  capture_job="$(tr -d '\r' <"$EVIDENCE_YML" | sed -n '/^  capture:/,/^  publish:/p')"
+  printf '%s\n' "$capture_job" | grep -qF "uses: ./.github/actions/capture-evidence" &&
+    ! printf '%s\n' "$capture_job" | grep -qF 'secrets.'
+}; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: the evidence capture holds a secret, or does not replay through capture-evidence (009 FR-027)" >&2
+fi
+# A release as a pull request (009 FR-024): installed only with release.viaPullRequest, when a
+# merged version pull request must route to the release-tag job, and the job must be there. A
+# merged pull request from any other branch is not a release.
+if grep -qF 'route="release-tag"' "${HERE}/../classify-route/classify-route.sh"; then
+  assert "a merged version pull request routes to release-tag (009 FR-024)" release-tag \
+    "$(route_field route EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_HEAD_REF=release-version/v1.2.0 EVENT_PR_NUMBER=7 PR_BASE_REF=main)"
+  assert "a merged pull request from another branch is not a release (009 FR-024)" no \
+    "$(route_field route EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_HEAD_REF=feature/x EVENT_PR_NUMBER=7 PR_BASE_REF=main | grep -qx release-tag && echo yes || echo no)"
+  assert "the router has the release-tag job (009 FR-024)" yes "$(grep -q '^  release-tag:$' "$ROUTER_YML" && echo yes || echo no)"
+else
+  PASS=$((PASS + 1))
+fi
+# Dependency updates are armed through the forge's auto-merge by the script, when installed at all
+# (009 FR-021).
+if ! grep -qF 'merge-dependency-updates.sh' "$ROUTER_YML" ||
+  grep -qF -- '--auto "--$MERGE_METHOD"' "${HERE}/../merge-dependency-updates/merge-dependency-updates.sh"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: dependency updates are installed but not armed through the forge's auto-merge (009 FR-021)" >&2
+fi
+# A finished change the run could not publish is applied onto the branch point as it is now and
+# proposed, or handed to a person on a real conflict (009 FR-017).
+if [ ! -f "$IMPLEMENT_WORKER_MD" ] || {
+  grep -qF "run: bash ./.github/actions/recover-stale-patch/recover-stale-patch.sh" "$IMPLEMENT_WORKER_MD" &&
+    grep -qF "needs.recover_patch.outputs.result != 'opened'" "$IMPLEMENT_WORKER_MD" &&
+    [ -f "${HERE}/../recover-stale-patch/recover-stale-patch.sh" ]
+}; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a change the run could not publish is lost with the run (009 FR-017)" >&2
+fi
+# No model starts on a closed issue: every installed issue worker requires it open (009 FR-018).
+CLOSED_ISSUE_WORKERS=""
+for worker in "${HERE}"/../../workflows/agent-implement.md "${HERE}"/../../workflows/agent-refine.md "${HERE}"/../../workflows/agent-triage.md; do
+  [ -f "$worker" ] || continue
+  if [ "${worker##*/}" = agent-implement.md ]; then
+    grep -qF "require-open-issue/require-open-issue.sh" "${HERE}/../check-implement-eligibility/check-eligibility.sh" || CLOSED_ISSUE_WORKERS="${CLOSED_ISSUE_WORKERS} ${worker##*/}"
+  elif ! grep -qF "run: bash ./.github/actions/require-open-issue/require-open-issue.sh" "$worker" ||
+    ! grep -qF "if: needs.reserve.outputs.open == 'true'" "$worker"; then
+    CLOSED_ISSUE_WORKERS="${CLOSED_ISSUE_WORKERS} ${worker##*/}"
+  fi
+done
+if [ -z "$CLOSED_ISSUE_WORKERS" ]; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a worker can start a model on a closed issue:${CLOSED_ISSUE_WORKERS} (009 FR-018)" >&2
+fi
+
+# A route this repository did not select must be gone from the router, not
+# merely unasserted: leaving it would let an unselected worker be called.
+for route in $EXCLUDED_ROUTES; do
+  if grep -q "route == '${route}'" "$ROUTER_YML"; then
+    FAIL=$((FAIL + 1))
+    echo "FAIL: excluded route '${route}' is still in work-router.yml" >&2
+  else
+    PASS=$((PASS + 1))
+  fi
+done
 
 echo
 if [ "$FAIL" -eq 0 ]; then

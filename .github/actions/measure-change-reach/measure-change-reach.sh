@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/measure-change-reach/measure-change-reach.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/measure-change-reach/measure-change-reach.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # How far a pull request reaches, measured before any model reads it (feature 009 FR-001 to
 # FR-004). The merge gate's most consequential input is computed here from facts a shell can

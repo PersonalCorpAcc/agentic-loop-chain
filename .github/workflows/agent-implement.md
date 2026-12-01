@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -23,6 +23,11 @@ env:
   GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
   GIT_COMMITTER_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
   IMPLEMENT_MARKER: "<!-- agent-implement -->"
+  # A stop the agent reports in these words is the sandbox's network, not the work: it is retried
+  # as an outage, not handed to a person (009 FR-010). Empty treats every stop as a decision.
+  ENVIRONMENT_STOP_PATTERN: "EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|could not resolve host|network is unreachable|temporary failure in name resolution"
+  # How long a run whose setup failed waits before the sweep tries it again (009 FR-011).
+  CONFIG_RETRY_HOURS: "24"
   ATTEMPT_MARKER: "<!-- agent-implement-attempt -->"
   # The local branch the agent works on, created before it starts (FR-115). The pull request
   # is built from the local branch named in create_pull_request's `branch`, so the two must
@@ -382,7 +387,27 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           OUTPUT_FILE: ${{ steps.agent-output.outputs.output-file }}
+          ENVIRONMENT_STOP_PATTERN: ${{ env.ENVIRONMENT_STOP_PATTERN }}
         run: bash ./.github/actions/read-implement-outcome/read-implement-outcome.sh
+      # The sandbox's network stopped it: an outage, counted against the attempts like any other,
+      # and started again by the hourly sweep. The issue keeps its label (009 FR-010).
+      - name: Say the network stop will be retried
+        if: steps.pipeline.outputs.environment == 'true'
+        uses: ./.github/actions/create-issue-comment
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ inputs.issue-number }}
+          body: |
+            <!-- agent-retry-pending: implement outage -->
+            The agent stopped on its sandbox's network (`${{ steps.pipeline.outputs.reason }}`), not on the work. Nothing is wrong with the issue. It keeps `${{ env.IMPLEMENT_LABEL }}`, and the hourly sweep starts it again.
+            [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      - name: Release the reservation until the retry
+        if: steps.pipeline.outputs.environment == 'true'
+        uses: ./.github/actions/remove-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ inputs.issue-number }}
+          labels: ${{ env.WORKING_LABEL }}
       # A declined run hands the issue back: a comment saying why, `review` so a person sees
       # it, and `implement` removed so the issue stops looking queued. Without this a refusal
       # left the issue labelled implement with nothing said, indefinitely (20/11/2026).
@@ -418,7 +443,7 @@ jobs:
         uses: ./.github/actions/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || 'no-eligible-change' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || steps.pipeline.outputs.environment == 'true' && 'egress-blocked' || 'no-eligible-change' }}
           route: implement
           subject: ${{ format('#{0}', inputs.issue-number) }}
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
@@ -499,43 +524,110 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      - name: Release the issue
+      # A setup fault, not the issue's: the issue keeps its label and is parked with a marker the
+      # sweep reads, and tried again every CONFIG_RETRY_HOURS. A failed activation costs no model
+      # run, so the retry is cheap, and the work restarts by itself once the setup is fixed. It
+      # used to wait for a person to notice the fix had landed (009 FR-011).
+      - name: Release the reservation
         uses: ./.github/actions/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
-          labels: |
-            ${{ env.WORKING_LABEL }}
-            ${{ env.IMPLEMENT_LABEL }}
-      - name: Hand it to a person
-        uses: ./.github/actions/add-issue-labels
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.REVIEW_LABEL }}
-      - name: Say why
+          labels: ${{ env.WORKING_LABEL }}
+      - name: Say why, and that it will be tried again
         uses: ./.github/actions/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           body: |
-            ${{ env.IMPLEMENT_MARKER }}
-            The implement run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue, and a retry would stop the same way. The run's activation job says what it could not do. Once that is fixed, remove `${{ env.REVIEW_LABEL }}` and add `${{ env.IMPLEMENT_LABEL }}` again.
+            <!-- agent-retry-pending: implement configuration -->
+            The implement run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue. The run's activation job says what it could not do. The issue keeps `${{ env.IMPLEMENT_LABEL }}` and is tried again every ${{ env.CONFIG_RETRY_HOURS }} hours until the setup is fixed; the loop's digest lists it until then.
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'activation-failed' }}
           route: implement
           subject: "#${{ inputs.issue-number }}"
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue is released and handed to a person.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue keeps its label and is tried again once the retry window passes.' }}"
+  # The agent finished, and its change could not be published: the branch point moved while it
+  # ran and the framework's patch no longer applied, so no pull request was opened and the work
+  # went with the run. Applied three-way onto the branch point as it is now, pushed under this
+  # run's own branch name with the App, and proposed; a real conflict goes to a person and
+  # nothing is pushed (feature 009 FR-017).
+  recover_patch:
+    needs: [activation, agent, safe_outputs]
+    if: >
+      always() &&
+      needs.agent.result == 'success' &&
+      needs.safe_outputs.result == 'failure' &&
+      needs.safe_outputs.outputs.created_pr_number == ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    outputs:
+      result: ${{ steps.recover.outputs.result }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create bot token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-actions: write
+          permission-workflows: write
+      - name: Download the agent artefact
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent
+          path: agent-artifact
+      - name: Refuse a branch this loop may not write
+        uses: ./.github/actions/guard-branch-write
+        with:
+          branch: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
+      - name: Apply the change onto the branch point as it is now
+        id: recover
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PATCH_DIR: agent-artifact
+          BRANCH: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
+          PUSHED_PREFIX: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/"
+        run: bash ./.github/actions/recover-stale-patch/recover-stale-patch.sh
+      - name: Record the outcome
+        if: always() && (steps.app-token.outcome == 'failure' || steps.recover.outputs.result != '' && steps.recover.outputs.result != 'none')
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'handed-to-human' || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'conflict-handed-off' || 'already-present' }}
+          route: implement
+          subject: "#${{ inputs.issue-number }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token was refused, so the change could not be recovered.' || steps.recover.outputs.result == 'opened' && format('The change could not be published by the run, so the loop applied it onto the branch point and opened #{0}.', steps.recover.outputs.pr) || steps.recover.outputs.result == 'conflict' && 'The change conflicts with what landed on the branch point while it ran; nothing was pushed and the issue is a person''s.' || 'The run pushed its branch after all; the open-pushed-change sweep opens its pull request.' }}"
   incomplete:
-    needs: [activation, agent, safe_outputs, eligibility]
+    needs: [activation, agent, safe_outputs, eligibility, recover_patch]
     if: >
       always() &&
       needs.eligibility.outputs.eligible == 'true' &&
+      needs.recover_patch.outputs.result != 'opened' &&
+      needs.recover_patch.outputs.result != 'conflict' &&
+      needs.recover_patch.outputs.result != 'pushed' &&
       (
         needs.agent.result != 'success' ||
         needs.safe_outputs.result != 'success'
@@ -869,7 +961,7 @@ timeout-minutes: 90
    Run the pipeline capability once, in its unattended mode, and let it own the work:
 
    The agent kit's skills are files at `.agents/skills/<name>/SKILL.md` and its commands at
-   `.opencode/commands/<name>.md`. Where your tools have no skill or command by that name, read
+   `.agents/commands/<name>.md`. Where your tools have no skill or command by that name, read
    that file and follow it; it is the same instruction. Do not stop or search for it elsewhere.
 
    ```

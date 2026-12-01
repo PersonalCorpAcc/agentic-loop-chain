@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/open-ci-fix-issue/open-ci-fix-issue.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/open-ci-fix-issue/open-ci-fix-issue.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # CI failed where no agent's own pull request will fix it: on a push to a stage branch, or on a
 # promotion or back-propagation pull request, which is a snapshot and is not changed in place.
@@ -30,8 +30,10 @@ finish() {
 
 # The run itself, re-read: a dispatch is a claim, and the forge is the record.
 run="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
-  --jq '[.conclusion // "", .head_sha, .head_branch, .event, .html_url, (.workflow_id | tostring)] | @tsv')"
-IFS=$'\t' read -r conclusion head_sha head_branch event url workflow_id <<<"$run"
+  --jq '[.conclusion // "", .head_sha, .head_branch // "", .event, .html_url, (.workflow_id | tostring)] | join("\u001f")')"
+# A unit separator, not a tab: a tab is whitespace to `read`, so an empty conclusion (a run not yet
+# finished) was dropped and every field after it shifted one place.
+IFS=$'\x1f' read -r conclusion head_sha head_branch event url workflow_id <<<"$run"
 case "$conclusion" in
   failure | timed_out) ;;
   *) finish no-action ci-recovered "" "Run ${RUN_ID} concluded '${conclusion}', not a failure; nothing to fix." ;;

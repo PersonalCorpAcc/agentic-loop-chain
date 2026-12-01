@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/loop-defaults.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/shared/loop-defaults.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 description: Shared network and safe-output defaults for catalog agent workflows.
 
 network:
@@ -19,7 +19,7 @@ safe-outputs:
 
 This repository's skills and commands come from its agent kit, not from your engine. Every one
 this prompt names, and every one those files name in turn, is a file at
-`.agents/skills/<name>/SKILL.md`, with a command wrapper at `.opencode/commands/<name>.md`.
+`.agents/skills/<name>/SKILL.md`, with a command wrapper at `.agents/commands/<name>.md`.
 
 Invoke a command or load a skill by name as you normally would. When your engine does not
 recognise the name -- an unknown command, an unknown skill -- do not stop and do not improvise

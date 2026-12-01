@@ -1,0 +1,63 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/capture-evidence/action.yml. Profile digest: 2f3aa67d1219. Update with software-factory update --force; consumer edits may be overwritten.
+name: Capture evidence
+description: >
+  Replay verification plans in a pinned headless Chromium with no model and no secret, one
+  screenshot per waypoint (feature 009 FR-027). The app must already be answering.
+inputs:
+  plans:
+    description: The verification plans to replay, one path per line.
+    required: true
+  out-dir:
+    description: Where the screenshots and manifest.json are written.
+    required: true
+  url:
+    description: The app's address, overriding the plan's own.
+    required: false
+    default: ''
+  sign-in:
+    description: The repository's own sign-in file (.github/evidence/sign-in.yml), when it has one.
+    required: false
+    default: ''
+  playwright-version:
+    description: Playwright, pinned with the loop's other tools (toolchain.json).
+    required: false
+    default: '1.65.1'
+  yaml-version:
+    description: The YAML parser the plan is read with.
+    required: false
+    default: '2.9.1'
+outputs:
+  result:
+    description: success when every plan was replayed, failure otherwise.
+    value: ${{ steps.capture.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned browser
+      shell: bash
+      env:
+        PLAYWRIGHT_VERSION: ${{ inputs.playwright-version }}
+        YAML_VERSION: ${{ inputs.yaml-version }}
+      run: |
+        set -euo pipefail
+        tool="${RUNNER_TEMP}/capture-evidence"
+        mkdir -p "$tool"
+        # The script runs from beside its own node_modules: an ES module resolves its imports from
+        # its file's location, never from NODE_PATH.
+        cp "${GITHUB_ACTION_PATH}/capture.mjs" "$tool/"
+        npm install --prefix "$tool" --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}" "yaml@${YAML_VERSION}" >/dev/null
+        npx --prefix "$tool" playwright install --with-deps chromium >/dev/null
+    - name: Replay the plans
+      id: capture
+      shell: bash
+      env:
+        PLANS: ${{ inputs.plans }}
+        OUT_DIR: ${{ inputs.out-dir }}
+        EVIDENCE_URL: ${{ inputs.url }}
+        EVIDENCE_SIGN_IN: ${{ inputs.sign-in }}
+      run: |
+        set -euo pipefail
+        mapfile -t plans <<<"$PLANS"
+        status=0
+        node "${RUNNER_TEMP}/capture-evidence/capture.mjs" "$OUT_DIR" "${plans[@]}" || status=$?
+        echo "result=$([ "$status" -eq 0 ] && echo success || echo failure)" >> "$GITHUB_OUTPUT"

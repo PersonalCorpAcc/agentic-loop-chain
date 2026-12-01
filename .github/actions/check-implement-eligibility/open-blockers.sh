@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/check-implement-eligibility/open-blockers.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/check-implement-eligibility/open-blockers.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The blockers of an issue that have not landed yet, as `#M #N` on one line (empty when none),
 # FR-151. Reads the issue body on stdin; its blockers are what list-blockers.sh finds.
