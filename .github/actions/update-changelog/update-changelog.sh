@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/update-changelog/update-changelog.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/update-changelog/update-changelog.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Prepend a changelog entry for a landed change and commit it onto the branch the caller is
 # already on. No push: the caller pushes it with the rest of the promotion, so one branch,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/detect-pr-conflicts/notify-base-churn.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/detect-pr-conflicts/notify-base-churn.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Tells the author of base churn which open agent pull requests it invalidated (feature 001
 # T236). On 18/09/2026 `dev` was rebuilt under three working agents in one afternoon -- a stack

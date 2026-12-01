@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -97,10 +97,6 @@ readonly REASONS=(
   # is its own vocabulary and belongs in the detail sentence, not in this set -- what
   # this loop did is the same either way, which is hand the issue back.
   pipeline-declined
-  # The canary cycle's two ways to fail (FR-060): a hop that never happened within its bound,
-  # and a hop that happened wrongly.
-  timed-out
-  assertion-failed
   # The forge refused a token outright, or its API budget ran out. Both used to read as
   # `timed-out` after an hour of polling an answer that was never coming (007 APP-03, QA-10);
   # an expired key on the canary in 2026 looked like a quiet day for two months.

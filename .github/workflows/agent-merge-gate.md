@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-merge-gate.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-merge-gate.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -8,6 +8,28 @@ env:
   # test-integrity check off; the installer fills both from the declared packs (007 X06).
   TEST_FILES: "([.](test|spec)[.][cm]?[jt]sx?$|(^|/)__tests__/)"
   TEST_SKIP_MARKERS: "((^|[^A-Za-z0-9_.])(it|test|describe)[.](skip|only|todo)[(]|(^|[^A-Za-z0-9_.])(xit|xtest|xdescribe)[(])"
+  # How far a change reaches, measured before the agent reads it (feature 009 FR-001 to FR-003).
+  # Projected from the profile's `gate.reach` and the declared packs; empty patterns match
+  # nothing, and a threshold of 0 is off.
+  REACH_OWNER_PATHS: ""
+  REACH_SENSITIVE_PATHS: ""
+  REACH_IGNORE_PATHS: "([.](test|spec)[.][cm]?[jt]sx?$|(^|/)__tests__/)"
+  REACH_HIGH_FILES: "0"
+  REACH_HIGH_LINES: "0"
+  REACH_MEDIUM_FILES: "0"
+  REACH_MEDIUM_LINES: "0"
+  MIGRATION_FILES: ""
+  MIGRATION_EXCLUDE: ""
+  MIGRATION_UP: ""
+  MIGRATION_DOWN: ""
+  MIGRATION_DESTRUCTIVE: ""
+  MIGRATION_COLUMN: ""
+  MIGRATION_REQUIRED: ""
+  MIGRATION_DEFAULT: ""
+  MIGRATION_END: ""
+  # The repository's own code rules, run on the head against its base before the agent (feature
+  # 009 FR-006). Empty, the default, runs nothing. The base arrives in the environment as BASE.
+  CODE_RULES_COMMAND: ""
   VERIFY_COMMANDS_SCOPED: "pnpm run lint"
   LINT_FIX_COMMAND: "pnpm run lint --fix"
   REPO_VERIFY_COMMAND: repo-verify
@@ -342,6 +364,10 @@ jobs:
     outputs:
       requires_review: ${{ steps.files.outputs.requires_review }}
       files: ${{ steps.files.outputs.files }}
+      reach: ${{ steps.reach.outputs.level }}
+      reach_signals: ${{ steps.reach.outputs.signals }}
+      owner_hit: ${{ steps.reach.outputs.owner_hit }}
+      owners: ${{ steps.reach.outputs.owners }}
     steps:
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -369,11 +395,46 @@ jobs:
           compare-file: ${{ steps.protected.outputs.compare_file }}
           test-files: ${{ env.TEST_FILES }}
           skip-markers: ${{ env.TEST_SKIP_MARKERS }}
+      # How far the change reaches, from the same comparison: a high reach is a person's to
+      # decide, as a protected file is; a medium one is a fact the agent is given (feature 009).
+      - name: Measure how far the change reaches
+        id: reach
+        env:
+          COMPARE_FILE: ${{ steps.protected.outputs.compare_file }}
+          OWNER_PATHS: ${{ env.REACH_OWNER_PATHS }}
+          SENSITIVE_PATHS: ${{ env.REACH_SENSITIVE_PATHS }}
+          IGNORE_PATHS: ${{ env.REACH_IGNORE_PATHS }}
+          HIGH_FILES: ${{ env.REACH_HIGH_FILES }}
+          HIGH_LINES: ${{ env.REACH_HIGH_LINES }}
+          MEDIUM_FILES: ${{ env.REACH_MEDIUM_FILES }}
+          MEDIUM_LINES: ${{ env.REACH_MEDIUM_LINES }}
+          CODEOWNERS_FILE: ${{ hashFiles('CODEOWNERS') != '' && 'CODEOWNERS' || hashFiles('.github/CODEOWNERS') != '' && '.github/CODEOWNERS' || hashFiles('docs/CODEOWNERS') != '' && 'docs/CODEOWNERS' || '' }}
+        run: bash ./.github/actions/measure-change-reach/measure-change-reach.sh
+      # Its own checkout of the head, with history, so the rules can compare it with the base.
+      # No credential is kept in it: the rules read code, they write nothing.
+      - name: Check out the head for the code rules
+        if: env.CODE_RULES_COMMAND != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.subject.outputs.head_sha }}
+          path: .code-rules-head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the repository's code rules
+        id: rules
+        if: env.CODE_RULES_COMMAND != ''
+        env:
+          BASE: origin/${{ needs.subject.outputs.base }}
+          WORKDIR: .code-rules-head
+        run: bash ./.github/actions/merge-gate/run-code-rules.sh
       - name: Decide whether a person must review
         id: files
         env:
           PROTECTED: ${{ steps.protected.outputs.files }}
           FINDINGS: ${{ steps.integrity.outputs.findings }}
+          REACH_HIGH: ${{ steps.reach.outputs.high }}
+          REACH_SIGNALS: ${{ steps.reach.outputs.signals }}
+          CODE_RULES: ${{ steps.rules.outputs.findings }}
         run: bash ./.github/actions/merge-gate/decide-person-review.sh
 
   review_required:
@@ -431,13 +492,22 @@ jobs:
           issue-number: ${{ needs.subject.outputs.comment_target }}
           body: |
             ${{ env.GATE_MARKER }}
-            PR #${{ needs.subject.outputs.pr }} changes protected files and cannot be auto-merged.
+            PR #${{ needs.subject.outputs.pr }} needs a person before it can merge, so it cannot be auto-merged.
             The `review` label is set: a human must merge this PR manually.
 
-            Protected files:
+            Why:
             ${{ needs.protected_changes.outputs.files }}
+            ${{ needs.protected_changes.outputs.owners != '' && format('Owners of these paths: {0}', needs.protected_changes.outputs.owners) || '' }}
 
             **Verdict:** review
+      - name: Ask the owners to review
+        if: needs.subject.outputs.advise != 'true' && needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure' && needs.protected_changes.outputs.owner_hit == 'true' && needs.protected_changes.outputs.owners != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.subject.outputs.pr }}
+          OWNERS: ${{ needs.protected_changes.outputs.owners }}
+        run: bash ./.github/actions/merge-gate/request-owner-review.sh
       # The loop is waiting for a person, which is a state, not a failure. Recorded where
       # every other verdict is recorded, so the run reads the same way as any other (T246).
       - name: Say that a reviewer has this pull request
@@ -1099,6 +1169,9 @@ timeout-minutes: 60
 
    ${{ needs.subject.outputs.checked_note }}
 
+   How far this change reaches was measured before you started: **${{ needs.protected_changes.outputs.reach }}**.
+   ${{ needs.protected_changes.outputs.reach_signals }}
+
    **You are on the head branch, not on the merge of the head and its base.** CI ran on the
    merge of the two, which is also what will land. Read `/tmp/gh-aw/agent/base-state.txt`: it
    names the base and how many commits this branch is missing from it. If you run a build or a
@@ -1284,7 +1357,9 @@ timeout-minutes: 60
    stop looping: select the `review` verdict and explain the failure and what you tried. A human
    decides from there.
 
-7. Decide the verdict based on the assessment table:
+7. Decide the verdict based on the assessment table. A measured reach of `medium` raises the bar:
+   give the merging verdict only if you can say, for each reach signal above, why the change is
+   safe; when you cannot, the verdict is `review`.
 
    - **All checks ✅ → `${{ needs.subject.outputs.verdict_word }}`.**
      The PR is safe to merge: CI is green, no risk indicators triggered, tests are intact,
