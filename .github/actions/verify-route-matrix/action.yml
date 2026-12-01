@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/action.yml. Profile digest: fae074f6f4f8. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/action.yml. Profile digest: 58048f915baa. Update with workflows update --force; consumer edits may be overwritten.
 name: Verify route matrix
 description: Exercise the router's classifier against every supported event, and check that each route and dispatch operation has a job in work-router.yml.
 runs:

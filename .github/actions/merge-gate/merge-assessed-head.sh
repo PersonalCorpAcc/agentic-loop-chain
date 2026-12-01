@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/merge-assessed-head.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/merge-assessed-head.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Merge the pull request at exactly the head the gate assessed (FR-155).
 #

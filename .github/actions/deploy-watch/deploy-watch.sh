@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/deploy-watch/deploy-watch.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/deploy-watch/deploy-watch.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # The deploy watch (feature 008): is each environment's latest deployment healthy?
 #
@@ -50,10 +50,19 @@ for environment in "${environments[@]}"; do
   [ -n "$environment" ] || continue
   enc="$(jq -rn --arg e "$environment" '$e | @uri')"
 
-  if ! latest="$(gh api "repos/$REPO/deployments?environment=$enc&per_page=1" --jq '.[0] | select(. != null) | [.id, .sha, .created_at] | @tsv')"; then
-    echo "::warning::deploy-watch: the deployments of '$environment' could not be read; looking again next sweep."
+  read_error="$(mktemp)"
+  if ! latest="$(gh api "repos/$REPO/deployments?environment=$enc&per_page=1" --jq '.[0] | select(. != null) | [.id, .sha, .created_at] | @tsv' 2>"$read_error")"; then
+    # A refusal is not a blip: the App was never granted Deployments (read), and "looking again
+    # next sweep" hid that on every hourly sweep for days (01/12/2026). Name it, once per sweep.
+    if grep -qiE "HTTP 403|not accessible by integration" "$read_error"; then
+      record failed "$environment" credential-refused "The App's token was refused reading the deployments of '$environment': grant the App the Deployments (read) permission, and accept it on this repository's installation."
+    else
+      echo "::warning::deploy-watch: the deployments of '$environment' could not be read; looking again next sweep."
+    fi
+    rm -f "$read_error"
     continue
   fi
+  rm -f "$read_error"
 
   reason=""
   detail=""
