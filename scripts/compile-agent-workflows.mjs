@@ -1,10 +1,10 @@
-// Managed by @software-factory-dev/cli@0.5.1. Source: loops/scripts/compile-agent-workflows.mjs. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+// Managed by @software-factory-dev/loop@0.5.1. Source: payload/scripts/compile-agent-workflows.mjs. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const workflowDirectory = existsSync("loops/workflows") ? "loops/workflows" : ".github/workflows";
+const workflowDirectory = existsSync("payload/workflows") ? "payload/workflows" : ".github/workflows";
 
 // On Windows, `gh` resolves to a shim that spawnSync cannot find without a shell.
 // Resolve the full path via `where` so spawnSync works with shell: false (security-safe).
@@ -82,7 +82,7 @@ function lintLock(file, text) {
   if (lint.jobs === 0) {
     process.stderr.write(
       `${file}: the needs lint found no jobs; the gh-aw lock layout changed. ` +
-      `Re-anchor undeclaredNeeds() in loops/scripts/compile-agent-workflows.mjs.\n`,
+      `Re-anchor undeclaredNeeds() in payload/scripts/compile-agent-workflows.mjs.\n`,
     );
     process.exitCode = 1;
   }
@@ -346,7 +346,7 @@ for (const file of readdirSync(workflowDirectory)) {
     if (!matched && expectedIn(rewrite, engine)) {
       process.stderr.write(
         `compile rewrite "${rewrite.id}" no longer matches in ${file} (engine ${engine}): the gh-aw template changed. ` +
-        `Re-anchor it in REWRITES in loops/scripts/compile-agent-workflows.mjs (FR-035).\n`,
+        `Re-anchor it in REWRITES in payload/scripts/compile-agent-workflows.mjs (FR-035).\n`,
       );
       process.exitCode = 1;
     }
@@ -392,7 +392,7 @@ for (const file of readdirSync(workflowDirectory)) {
     if (!check.ok.test(rewritten)) {
       process.stderr.write(
         `compile patch "${check.name}" no longer matches in ${file}: the gh-aw template changed. ` +
-        `Re-anchor the rewrite in loops/scripts/compile-agent-workflows.mjs, or agent pushes are silently dropped.\n`,
+        `Re-anchor the rewrite in payload/scripts/compile-agent-workflows.mjs, or agent pushes are silently dropped.\n`,
       );
       process.exitCode = 1;
     }
@@ -477,7 +477,7 @@ for (const file of readdirSync(workflowDirectory)) {
       const lines = injections.map((match) => rewritten.slice(0, match.index).split("\n").length);
       process.stderr.write(
         `${file}: the memory secret was injected ${injections.length} times, at lines ${lines.join(", ")}. ` +
-        `It belongs to the agent step alone; re-anchor the injection in loops/scripts/compile-agent-workflows.mjs.\n`,
+        `It belongs to the agent step alone; re-anchor the injection in payload/scripts/compile-agent-workflows.mjs.\n`,
       );
       process.exitCode = 1;
     }
@@ -486,7 +486,7 @@ for (const file of readdirSync(workflowDirectory)) {
   if (!rewritten.includes(SENTINEL)) {
     process.stderr.write(
       `${file}: the generated-file header changed and the post-processing sentinel was not placed; ` +
-      `re-anchor the SENTINEL insert in loops/scripts/compile-agent-workflows.mjs.\n`,
+      `re-anchor the SENTINEL insert in payload/scripts/compile-agent-workflows.mjs.\n`,
     );
     process.exitCode = 1;
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate-sweep/merge-gate-sweep.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/merge-gate-sweep/merge-gate-sweep.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 # shellcheck shell=bash
 #
 # What the router's two merge-gate sweeps share (feature 007 WF-13, FR-036). The conflict
@@ -15,6 +15,12 @@
 #   DEFAULT_BRANCH     the ref the gate is dispatched at (FR-025)
 #   CI_WORKFLOW_NAME   the CI workflow whose verdict the gate reads
 #   MERGE_GATE_ATTEMPTS  failed gate attempts allowed on one CI verdict before parking
+#   CI_RERUNS          re-runs of a CI run whose runner was lost, before the gate sees it (009
+#                      FR-012; 0 turns it off); CI_RERUN_WHOLE_AFTER_HOURS, after which the whole
+#                      run is re-run rather than its failed jobs, whose artefacts may have expired
+#   RED_BASE_WAIT_HOURS  how long a pull request failing exactly as its base fails waits before
+#                      the gate spends an attempt on it (009 FR-013; 0 turns it off)
+#   REVIEW_LABEL       what a stranded pull request is labelled (009 FR-014)
 # and gets the functions below. Every lookup is through `gh`, so a test can stand in for it.
 
 # pr_issues: every issue a pull request carries, one rule (FR-030, FR-056).
@@ -153,6 +159,66 @@ gate_attempts_since() {
   done | grep -c . || true
 }
 
+# A CI run whose runner went away under it (009 FR-012): a failed job with no failed step, or
+# GitHub's own words for a lost or shut-down runner in its annotations. The work is not at fault,
+# so the run is re-run, up to CI_RERUNS times counted by the run's own attempt number (nothing
+# to record), before the gate spends an attempt repairing a failure that is not there. Failed jobs
+# only while the run is young; the whole run once the earlier jobs' artefacts may have expired.
+# Prints what it did and returns 0 when it re-ran.
+rerun_if_runner_lost() {
+  local pr="$1" run_id="$2" attempt created age_hours lost scope
+  [ "${CI_RERUNS:-0}" -gt 0 ] && [ -n "$run_id" ] || return 1
+  read -r attempt created <<<"$(gh api "repos/$REPO/actions/runs/$run_id" --jq '"\(.run_attempt // 1) \(.created_at // "")"' 2>/dev/null || true)"
+  [ -n "${attempt:-}" ] && [ "$attempt" -le "$CI_RERUNS" ] || return 1
+  lost="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+    --jq '[.jobs[] | select(.conclusion == "failure") | select(([.steps[]? | select(.conclusion == "failure")] | length) == 0)] | length' 2>/dev/null || echo 0)"
+  [ "${lost:-0}" -gt 0 ] || return 1
+  age_hours=0
+  [ -n "${created:-}" ] && age_hours=$(( ($(date -u +%s) - $(date -u -d "$created" +%s)) / 3600 ))
+  scope=rerun-failed-jobs
+  [ "$age_hours" -lt "${CI_RERUN_WHOLE_AFTER_HOURS:-6}" ] || scope=rerun
+  if gh api --method POST "repos/$REPO/actions/runs/$run_id/$scope" >/dev/null 2>&1; then
+    echo "PR #$pr: CI run $run_id lost its runner (attempt $attempt of $((CI_RERUNS + 1))); re-ran it ($scope) instead of dispatching the gate."
+    return 0
+  fi
+  echo "::warning::PR #$pr: CI run $run_id lost its runner, and the re-run was refused; the gate will look at it."
+  return 1
+}
+
+# The pull request fails exactly as its base does (009 FR-013): every job that failed on it also
+# failed on the base's newest push run, which started within RED_BASE_WAIT_HOURS. Repairing that
+# on the pull request is repairing the base in the wrong place, so it waits. Returns 0 to wait.
+base_is_red_alike() {
+  local pr="$1" run_id="$2" base base_run base_created ours theirs age_hours
+  [ "${RED_BASE_WAIT_HOURS:-0}" -gt 0 ] && [ -n "$run_id" ] || return 1
+  base="$(gh pr view "$pr" --repo "$REPO" --json baseRefName --jq '.baseRefName' 2>/dev/null || true)"
+  [ -n "$base" ] || return 1
+  read -r base_run base_created <<<"$(gh api "repos/$REPO/actions/runs?branch=$base&event=push&status=completed&per_page=20" \
+    --jq '[.workflow_runs[] | select(.name == env.CI_WORKFLOW_NAME)] | first // empty | "\(.id) \(.created_at) \(.conclusion)"' 2>/dev/null |
+    awk '$3 == "failure" { print $1, $2 }' || true)"
+  [ -n "${base_run:-}" ] || return 1
+  age_hours=$(( ($(date -u +%s) - $(date -u -d "$base_created" +%s)) / 3600 ))
+  [ "$age_hours" -lt "$RED_BASE_WAIT_HOURS" ] || return 1
+  ours="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .name' 2>/dev/null | sort -u)"
+  theirs="$(gh api "repos/$REPO/actions/runs/$base_run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .name' 2>/dev/null | sort -u)"
+  [ -n "$ours" ] && [ -z "$(comm -23 <(printf '%s\n' "$ours") <(printf '%s\n' "$theirs"))" ] || return 1
+  echo "PR #$pr fails as its base $base does (run $base_run, ${age_hours}h ago); waiting up to ${RED_BASE_WAIT_HOURS}h for the base rather than spending a gate attempt."
+  return 0
+}
+
+# A pull request the gate's budget ran out on, told once and handed to a person (009 FR-014). It
+# used to be skipped in silence on every sweep after, waiting for somebody to notice.
+announce_stranded() {
+  local pr="$1" attempts="$2"
+  if gh api "repos/$REPO/issues/$pr/comments?per_page=100" --paginate --jq '.[].body' 2>/dev/null | grep -qF '<!-- gate-stranded -->'; then
+    return 0
+  fi
+  gh issue edit "$pr" --repo "$REPO" --add-label "${REVIEW_LABEL:-review}" >/dev/null 2>&1 || true
+  gh pr comment "$pr" --repo "$REPO" --body "<!-- gate-stranded -->
+The merge gate has spent its $attempts attempts on this pull request's current CI result without reaching a verdict, so it stops here and the pull request is a person's. A new push, or a new CI result, gives it a fresh budget." >/dev/null 2>&1 ||
+    echo "::warning::PR #$pr: could not say it is stranded; the review label still marks it."
+}
+
 # Decide whether one pull request with a CI verdict gets a gate now, and dispatch it if so.
 # Says what it decided either way, because a sweep's no-action case is per pull request.
 dispatch_gate_if_due() {
@@ -210,7 +276,13 @@ dispatch_gate_if_due() {
   attempts="$(gate_attempts_since "$pr" "$ci_finished")"
   if [ "${attempts:-0}" -ge "$MERGE_GATE_ATTEMPTS" ]; then
     echo "PR #$pr already consumed $attempts gate attempts on this CI verdict; parking for review."
+    announce_stranded "$pr" "$attempts"
     return 0
+  fi
+  # A red CI that is not the change's: the runner went away, or the base is red the same way.
+  if [ "$ci_conclusion" = failure ]; then
+    rerun_if_runner_lost "$pr" "$ci_run_id" && return 0
+    base_is_red_alike "$pr" "$ci_run_id" && return 0
   fi
   if gate_is_live "$pr"; then
     echo "PR #$pr: a merge-gate run is already live; not dispatching another."

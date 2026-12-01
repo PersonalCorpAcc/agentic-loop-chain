@@ -1,0 +1,59 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/measure-issue-size/action.yml. Profile digest: 2f3aa67d1219. Update with software-factory update --force; consumer edits may be overwritten.
+name: Measure issue size
+description: >
+  Measure an issue body's bytes and work units against the size limits (feature 009 FR-019).
+  One measure for refine's guard and the audit's filing; a limit of 0 is off. The rule lives in
+  the shell file beside this manifest.
+inputs:
+  token:
+    description: A token that can read the issue. Needed only with issue-number.
+    required: false
+    default: ""
+  issue-number:
+    description: The issue to read, when no context-file is given.
+    required: false
+    default: ""
+  context-file:
+    description: A JSON file holding the issue under `.body`, as load-issue-context writes it.
+    required: false
+    default: ""
+  max-bytes:
+    description: The most bytes a body may hold; 0 is off.
+    required: false
+    default: "0"
+  max-work-units:
+    description: The most work units a body may hold; 0 is off.
+    required: false
+    default: "0"
+  output-path:
+    description: Where to write the measure as JSON, for an agent to read. Empty writes none.
+    required: false
+    default: ""
+outputs:
+  bytes:
+    description: The body's size in bytes, carriage returns removed.
+    value: ${{ steps.measure.outputs.bytes }}
+  work-units:
+    description: Top-level list items outside fenced code; 1 for a body with no list.
+    value: ${{ steps.measure.outputs.work-units }}
+  oversize:
+    description: true when a limit is exceeded, or a limit is on and the body could not be read.
+    value: ${{ steps.measure.outputs.oversize }}
+  reason:
+    description: One line saying what was measured and why it is or is not oversize.
+    value: ${{ steps.measure.outputs.reason }}
+runs:
+  using: composite
+  steps:
+    - name: Measure the issue
+      id: measure
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        CONTEXT_FILE: ${{ inputs.context-file }}
+        MAX_BYTES: ${{ inputs.max-bytes }}
+        MAX_WORK_UNITS: ${{ inputs.max-work-units }}
+        OUTPUT_PATH: ${{ inputs.output-path }}
+      run: bash "${GITHUB_ACTION_PATH}/measure-issue-size.sh"

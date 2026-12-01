@@ -1,10 +1,10 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/opencode/opencode.ci.json. Profile digest: 58048f915baa. Update with `workflows update --force --template opencode.ci.json`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/templates/opencode/opencode.ci.json. Profile digest: 2f3aa67d1219. Update with `software-factory update --force --template opencode.ci.json`; consumer edits may be overwritten.
 
 # Ownership: opencode.ci.json
 
 JSON (RFC 8259) does not permit comments, so the line above is the ownership
 header of `opencode.ci.json`: the package that wrote it, the package version,
-and the digest of the profile it was projected from. `workflows status` reads
+and the digest of the profile it was projected from. `software-factory status` reads
 that digest to report drift, exactly as it does for every other managed file.
 
 ## What the configuration carries
@@ -12,7 +12,7 @@ that digest to report drift, exactly as it does for every other managed file.
 `opencode.ci.json` is the standalone OpenCode configuration the CI agent runs
 under. Everything in it that differs between adopters comes from the profile
 this repository declares in its profile, and is rewritten by
-`workflows update`:
+`software-factory update`:
 
 - **Provider** `anthropic-compat`, OpenAI-compatible, reading its endpoint
   from `OPENAI_BASE_URL` and its key from `OPENAI_API_KEY` at run time. Every
@@ -32,7 +32,7 @@ this repository declares in its profile, and is rewritten by
 ## Editing
 
 Do not edit `opencode.ci.json` by hand for anything the profile decides: the next
-`workflows update` writes the profile's value back. Change the profile instead.
+`software-factory update` writes the profile's value back. Change the profile instead.
 Consumer-owned additions — MCP servers, plugins, permission changes — belong in
 the repository's own `opencode.jsonc`, which the shared CI setup merges this file
 into.

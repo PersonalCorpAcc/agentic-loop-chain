@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/classify-route.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/classify-route/classify-route.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Classify one GitHub event into exactly one route. Pure: no network, no gh calls, so
 # verify-route-matrix.sh can source this file and exercise the same code the router runs.
 #
@@ -411,6 +411,12 @@ classify_route() {
           else
             error="operation 'ci-break' needs a positive ci-run-id, got '${INPUT_CI_RUN_ID:-}'"
           fi
+          ;;
+        docs-audit)
+          # The documentation audit (feature 009 FR-028): the belt dispatches it as scheduled
+          # when it is due, and a person may dispatch it by hand.
+          route="docs-audit"
+          trigger_kind="${INPUT_TRIGGER_KIND:-manual}"
           ;;
         *)
           error="unknown operation '${OPERATION:-}'"

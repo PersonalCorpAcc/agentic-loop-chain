@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-triage.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   TRIAGE_LABEL: triage
@@ -58,12 +58,33 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      open: ${{ steps.open.outputs.open }}
     steps:
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A queued run starts long after its dispatch, and the issue may be closed by then: no model
+      # is started on a closed issue, and nothing is reserved on it (feature 009 FR-018).
+      - name: Require the issue to be open
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+        run: bash ./.github/actions/require-open-issue/require-open-issue.sh
+      - name: Record that a closed issue was left alone
+        if: steps.open.outputs.open != 'true'
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: no-action
+          reason: no-eligible-change
+          route: triage
+          subject: "#${{ inputs.issue-number }}"
+          detail: "The issue is not open, or its state could not be read, so no agent was started on it."
       - name: Create bot token
+        if: steps.open.outputs.open == 'true'
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
@@ -82,18 +103,21 @@ jobs:
       # this label event, because the worker is already running. authorize-bot-work.yml still
       # uses the app token, which is the event that starts a human-labelled issue.
       - name: Mark the issue as in progress
+        if: steps.open.outputs.open == 'true'
         uses: ./.github/actions/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Add the triage label if not present
+        if: steps.open.outputs.open == 'true'
         uses: ./.github/actions/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.TRIAGE_LABEL }}
       - name: Clear the human-needed flag
+        if: steps.open.outputs.open == 'true'
         uses: ./.github/actions/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -229,9 +253,10 @@ jobs:
           subject: ${{ format('#{0}', inputs.issue-number) }}
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'The issue was triaged and its labels moved on.' || 'The triage conclusion did not finish; the step log says where it stopped.' }}"
   incomplete:
-    needs: [activation, agent, safe_outputs, validate_output]
+    needs: [activation, agent, safe_outputs, validate_output, reserve]
     if: >
       always() &&
+      needs.reserve.outputs.open == 'true' &&
       (
         needs.agent.result != 'success' ||
         (needs.safe_outputs.result != 'success' && needs.safe_outputs.result != 'failure') ||
@@ -279,6 +304,9 @@ jobs:
             ${{ env.INCOMPLETE_COMMENT }}
             ${{ needs.activation.outputs.daily_ai_credits_exceeded == 'true' && format('The agent did not start: this repository has used its daily AI-credit allowance ({0} of {1}; the `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS` repository variable sets it). Work resumes once the day''s usage is back under it; raise the variable to allow more.', needs.activation.outputs.daily_ai_credits_total, needs.activation.outputs.daily_ai_credits_threshold) || '' }}
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+  agent:
+    needs: [reserve]
+    if: needs.reserve.outputs.open == 'true'
 
 if: inputs.issue-number != ''
 
