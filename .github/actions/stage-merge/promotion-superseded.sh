@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/stage-merge/promotion-superseded.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/stage-merge/promotion-superseded.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Was a promotion that closed unmerged already stale? Writes `superseded=true|false`.
 #

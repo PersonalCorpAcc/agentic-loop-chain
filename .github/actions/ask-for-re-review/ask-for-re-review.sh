@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/ask-for-re-review/ask-for-re-review.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/ask-for-re-review/ask-for-re-review.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # After apply-review pushes a fix, ask the people whose change request still stands to look
 # again (feature 007 FR-121).

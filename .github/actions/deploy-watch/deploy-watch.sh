@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/deploy-watch/deploy-watch.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/deploy-watch/deploy-watch.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # The deploy watch (feature 008): is each environment's latest deployment healthy?
 #

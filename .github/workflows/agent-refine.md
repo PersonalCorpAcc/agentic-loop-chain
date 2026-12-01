@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-refine.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-refine.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   PLAN_EXPLORE_SKILL: plan-explore
@@ -22,7 +22,7 @@ env:
   ESTIMATION_ENABLED: "true"
   ESTIMATION_SCALE: "1 2 3 5 8 13 21"
   ESTIMATION_LABEL_PREFIX: "sp-"
-  ESTIMATION_UNIT_WORDING: "points (~N human days)"
+  ESTIMATION_UNIT_WORDING: "points"
   SPLIT_PARENT_PREFIX: "<!-- split-parent: "
   SPLIT_CHILDREN_PREFIX: "<!-- split-into: "
   SPLIT_THRESHOLD: "8"
@@ -586,21 +586,23 @@ timeout-minutes: 40
 
 5. Load `@humanizer` and prepare the complete replacement issue body as valid Markdown.
 
-6. **Size the story in points**, where one point is roughly one human day of work for a developer
-   who knows this codebase. Estimate the whole story: code,
-   tests, and the edge cases the acceptance criteria imply.
+6. **Size the story in points.** A point is relative size, never a duration: do not convert
+   points to days or hours, here or in anything you write. Estimate the whole story: code, tests,
+   and the edge cases the acceptance criteria imply.
 
-   Judge by the shape of the diff the story will produce, not by how long it feels. The bands
-   below are calibrated from this repository's own merged pull requests, so compare the story
-   against them rather than against an abstract scale:
+   Judge by the shape of the diff the story will produce, not by how long it feels:
 
-   | Points | Human days | Shape of the change |
-   |---|---|---|
-   | 1 | ~1 | one or two files, under about 50 changed lines, no new concepts: a wording, style or single-value fix |
-   | 2 | ~2 | up to about four files and 150 lines, all inside one layer, no schema or contract change |
-   | 3 | ~3 | a vertical slice through one boundary (API and database, or UI and API), up to about eight files and 400 lines, with new tests |
-   | 5 | ~5 | several layers together, or a schema migration, or a new contract: up to about sixteen files and 1000 lines |
-   | 8 or more | more than a week | beyond those bounds, or it needs a pattern or subsystem that does not exist yet, or it still holds real unknowns |
+   | Points | Shape of the change |
+   |---|---|
+   | 1 | one or two files, under about 50 changed lines, no new concepts: a wording, style or single-value fix |
+   | 2 | up to about four files and 150 lines, all inside one layer, no contract change |
+   | 3 | a vertical slice through one boundary (API and database, or UI and API), up to about eight files and 400 lines, with new tests |
+   | 5 | several layers together, or a new contract: up to about sixteen files and 1000 lines |
+   | 8 or more | beyond those bounds, or it needs a pattern or subsystem that does not exist yet, or it still holds real unknowns |
+
+   A schema migration is sized by its files and lines like any other change. Only one that
+   rewrites stored data (a backfill, a re-encryption, a type change that converts existing rows)
+   adds one step to the estimate.
 
    Elapsed clock time is not evidence. A large change can land in minutes and a small one can
    wait days for a human, so never reason from how long anything took.

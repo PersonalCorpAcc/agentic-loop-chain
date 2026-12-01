@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -1756,6 +1756,33 @@ if grep -q '^policy_merges_unattended()' "$SWEEP_SH" &&
 else
   FAIL=$((FAIL + 1))
   echo "FAIL: the merge-gate sweep never re-assesses an approval made under an older auto-merge policy" >&2
+fi
+
+# Feature 009. How far a change reaches is measured beside the protected files and a high reach
+# takes the protected-file path to a person (FR-001, FR-005); the owners are asked by name (FR-004).
+if [ ! -f "$MERGE_GATE_WORKER_MD" ] || {
+  grep -qF "run: bash ./.github/actions/measure-change-reach/measure-change-reach.sh" "$MERGE_GATE_WORKER_MD" &&
+    grep -qF 'REACH_HIGH: ${{ steps.reach.outputs.high }}' "$MERGE_GATE_WORKER_MD" &&
+    grep -qF "run: bash ./.github/actions/merge-gate/request-owner-review.sh" "$MERGE_GATE_WORKER_MD" &&
+    [ -f "${HERE}/../measure-change-reach/measure-change-reach.sh" ]
+}; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: the merge gate does not measure how far a change reaches, or a high reach does not reach a person (009 FR-001, FR-005)" >&2
+fi
+# No worker starts on a clock: GitHub delivers schedules sparsely, so only the router's fallback
+# crons exist and recovery rides the belt, which the heartbeat and any router run start (009).
+CLOCKED_WORKERS=""
+for worker in "${HERE}"/../../workflows/agent-*.md; do
+  [ -f "$worker" ] || continue
+  if tr -d '\r' <"$worker" | grep -qE '^ *schedule:'; then CLOCKED_WORKERS="${CLOCKED_WORKERS} ${worker##*/}"; fi
+done
+if [ -z "$CLOCKED_WORKERS" ]; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a worker carries its own schedule, which GitHub may never deliver:${CLOCKED_WORKERS} (009 SC-004)" >&2
 fi
 
 echo
