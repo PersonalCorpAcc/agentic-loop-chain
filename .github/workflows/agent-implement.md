@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -75,9 +75,9 @@ description: |
 name: "Agent: Implement Issue"
 
 # Shared: network policy only. This workflow owns its Safe Outputs and OpenCode configuration.
-# permissions, engine, model and runs-on cannot be shared , see shared/platform-defaults.md.
+# permissions, engine, model and runs-on cannot be shared , see shared/loop-defaults.md.
 imports:
-  - shared/platform-defaults.md
+  - shared/loop-defaults.md
   - shared/stack-node-pnpm.md
 on:
   workflow_call:
@@ -414,11 +414,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
-          reason: ${{ needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || 'no-eligible-change' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || 'no-eligible-change' }}
           route: implement
           subject: ${{ format('#{0}', inputs.issue-number) }}
-          detail: "${{ needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
       # A run ending is an event GitHub always delivers; its schedules it does not (FR-116). So
       # each terminal job starts the reconcile belt -- queued work, cleared blockers, retries --
       # instead of leaving that to a cron that may not fire for hours.
@@ -523,11 +523,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: handed-to-human
-          reason: activation-failed
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'activation-failed' }}
           route: implement
           subject: "#${{ inputs.issue-number }}"
-          detail: "The run's activation failed before the agent started; the issue is released and handed to a person."
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue is released and handed to a person.' }}"
   incomplete:
     needs: [activation, agent, safe_outputs, eligibility]
     if: >

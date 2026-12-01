@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-release.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-release.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
   GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
@@ -20,7 +20,7 @@ description: |
 name: "Agent: Release"
 
 imports:
-  - shared/platform-defaults.md
+  - shared/loop-defaults.md
   - shared/stack-node-pnpm.md
 on:
   workflow_call:

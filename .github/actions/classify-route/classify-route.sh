@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/classify-route.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/classify-route.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 # Classify one GitHub event into exactly one route. Pure: no network, no gh calls, so
 # verify-route-matrix.sh can source this file and exercise the same code the router runs.
 #
@@ -268,13 +268,24 @@ classify_route() {
         ci_conclusion="success"
         ci_run_id="${RUN_ID:-}"
         human_only="true"
-      elif [ "${RUN_CONCLUSION:-}" != "failure" ]; then
-        error="CI concluded '${RUN_CONCLUSION:-}'; the gate auto-triggers only on failure"
-      elif is_issue_number "${RUN_PR_NUMBER:-}"; then
+      elif [ "${RUN_CONCLUSION:-}" = "failure" ] && is_issue_number "${RUN_PR_NUMBER:-}"; then
         route="merge-gate"
         pr_number="${RUN_PR_NUMBER}"
         ci_conclusion="failure"
         ci_run_id="${RUN_ID:-}"
+      elif [ "${RUN_EVENT:-}" = "push" ] && is_stage_branch "${RUN_HEAD_BRANCH:-}"; then
+        # CI finished on a push to a stage branch, whatever it concluded: the push may have left
+        # open agent pull requests conflicting, and its author is told which (T236). Only a
+        # person's push: the loop's own merges are re-gated by the conflict sweep, and a notice
+        # to a bot is read by nobody. This rides the CI run the push already started, so it
+        # costs no router run of its own.
+        if [[ "${RUN_ACTOR:-}" == *"[bot]" ]]; then
+          error="push to ${RUN_HEAD_BRANCH} by ${RUN_ACTOR}; the conflict sweep re-gates the loop's own merges"
+        else
+          route="base-churn"
+        fi
+      elif [ "${RUN_CONCLUSION:-}" != "failure" ]; then
+        error="CI concluded '${RUN_CONCLUSION:-}'; the gate auto-triggers only on failure"
       else
         error="CI run has no attached pull request"
       fi

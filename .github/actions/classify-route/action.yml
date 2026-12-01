@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/action.yml. Profile digest: 17f1b2cbe614. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/classify-route/action.yml. Profile digest: b490e8b83670. Update with workflows update --force; consumer edits may be overwritten.
 name: Classify route
 description: Classify the triggering event into exactly one route, and resolve the issue a gated pull request closes.
 inputs:
@@ -76,6 +76,10 @@ runs:
         RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         RUN_ID: ${{ github.event.workflow_run.id }}
+        # A CI run on a push to a stage branch is the base-churn route's (T236).
+        RUN_EVENT: ${{ github.event.workflow_run.event }}
+        RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        RUN_ACTOR: ${{ github.event.workflow_run.actor.login }}
         SCHEDULE: ${{ github.event.schedule }}
         OPERATION: ${{ github.event.inputs.operation }}
         INPUT_ISSUE_NUMBER: ${{ github.event.inputs.issue-number }}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/check-peers.sh. Profile digest: 17f1b2cbe614. Template digest: 2c2245f27912. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/check-peers.sh. Profile digest: b490e8b83670. Template digest: 2c2245f27912. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # The dead-man's switch (feature 007 APP-03). A canary whose cycle has stopped cannot say so:
 # the schedule was off, the workflow was never installed, Actions were disabled -- and the

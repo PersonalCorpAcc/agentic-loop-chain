@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.sh. Profile digest: 17f1b2cbe614. Template digest: 94051a0e169e. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/templates/canary/canary-cycle.sh. Profile digest: b490e8b83670. Template digest: 94051a0e169e. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # One canary cycle: a fixed trivial change, carried by the loop from an issue to the stage
 # that closes it, with every hop asserted against what the profile says should happen
