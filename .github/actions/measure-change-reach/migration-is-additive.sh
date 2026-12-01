@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/measure-change-reach/migration-is-additive.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/measure-change-reach/migration-is-additive.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Whether a newly added migration only adds schema (feature 009 FR-003). Reads the file's added
 # lines as a unified diff patch on stdin. Exits 0 and prints `additive` when it does; exits 1 and

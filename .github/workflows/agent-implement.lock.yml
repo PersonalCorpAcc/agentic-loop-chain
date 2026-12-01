@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"971145d09243a12b2e7cf35061a853eac5689905599be6192858bb8440ac4ae3","body_hash":"7f50ff15626bbfa677510404d850e8ba646666b0e892145318eca13e4b948993","compiler_version":"v1.3.1","strict":true,"agent_id":"opencode","agent_model":"openai/claude-sonnet-5","engine_versions":{"opencode":"2.0.26"},"agent_image_runner":"ubuntu-24.04"}
-# gh-aw-manifest: {"version":1,"secrets":["BOT_APP_ID","BOT_PRIVATE_KEY","CODEX_API_KEY","COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"bcd2ba49218906704ab6c1aa796996da409d3eb1","version":"v3.2.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"820762786026740c76f36085b0efc47a31fe5020","version":"820762786026740c76f36085b0efc47a31fe5020"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"dfe97a19c8249d41e2adfc95f92db2b8facea58f","version":"v1.3.1"},{"repo":"pnpm/action-setup","sha":"ea17c68df8912ef543352723c149a84f56e3d413","version":"ea17c68df8912ef543352723c149a84f56e3d413"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.14","digest":"sha256:7f649a02f2cc235325ab512f546854e0fad32b7abdc6c24c5475ddc0639e0aaa","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.14@sha256:7f649a02f2cc235325ab512f546854e0fad32b7abdc6c24c5475ddc0639e0aaa"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.14","digest":"sha256:136785634c9207d7328c701d31d53941542ef307840bda6b348274c8842557c0","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.14@sha256:136785634c9207d7328c701d31d53941542ef307840bda6b348274c8842557c0"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.14","digest":"sha256:878b9c1aaeca076004bf2157dd2be28586b68b2b3d69c3ff8fd2b5add2a3126c","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.14@sha256:878b9c1aaeca076004bf2157dd2be28586b68b2b3d69c3ff8fd2b5add2a3126c"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.10","digest":"sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.10@sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["create_pull_request","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"disabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"fa15256524f9459abc85cf9e2f54661b706fafe98ba30fff01caa48b0fa48a16","body_hash":"adcbcb8e59d1d21e7228434c863ed6498f08141512d489e8a610202cd1cef562","compiler_version":"v1.3.1","strict":true,"agent_id":"opencode","agent_model":"openai/claude-sonnet-5","engine_versions":{"opencode":"2.0.26"},"agent_image_runner":"ubuntu-24.04"}
+# gh-aw-manifest: {"version":1,"secrets":["BOT_APP_ID","BOT_PRIVATE_KEY","CODEX_API_KEY","COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"bcd2ba49218906704ab6c1aa796996da409d3eb1","version":"v3.2.0"},{"repo":"actions/download-artifact","sha":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c","version":"v8.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"820762786026740c76f36085b0efc47a31fe5020","version":"820762786026740c76f36085b0efc47a31fe5020"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"dfe97a19c8249d41e2adfc95f92db2b8facea58f","version":"v1.3.1"},{"repo":"pnpm/action-setup","sha":"ea17c68df8912ef543352723c149a84f56e3d413","version":"ea17c68df8912ef543352723c149a84f56e3d413"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.14","digest":"sha256:7f649a02f2cc235325ab512f546854e0fad32b7abdc6c24c5475ddc0639e0aaa","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.14@sha256:7f649a02f2cc235325ab512f546854e0fad32b7abdc6c24c5475ddc0639e0aaa"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.14","digest":"sha256:136785634c9207d7328c701d31d53941542ef307840bda6b348274c8842557c0","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.14@sha256:136785634c9207d7328c701d31d53941542ef307840bda6b348274c8842557c0"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.14","digest":"sha256:878b9c1aaeca076004bf2157dd2be28586b68b2b3d69c3ff8fd2b5add2a3126c","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.14@sha256:878b9c1aaeca076004bf2157dd2be28586b68b2b3d69c3ff8fd2b5add2a3126c"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.10","digest":"sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.10@sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["create_pull_request","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"disabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.3.1). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 # post-processed by scripts/compile-agent-workflows.mjs; run it again and nothing changes
 #
@@ -45,6 +45,8 @@
 #   - ATTEMPT_MARKER: (main workflow)
 #   - BASE_BRANCH: (main workflow)
 #   - BRANCH_POINT: (main workflow)
+#   - CONFIG_RETRY_HOURS: (main workflow)
+#   - ENVIRONMENT_STOP_PATTERN: (main workflow)
 #   - GH_AW_ALLOWED_BOTS: (main workflow)
 #   - GIT_AUTHOR_EMAIL: (main workflow)
 #   - GIT_AUTHOR_NAME: (main workflow)
@@ -95,6 +97,7 @@
 # Custom actions used:
 #   - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 #   - actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+#   - actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
 #   - actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
 #   - actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -177,6 +180,8 @@ env:
   ATTEMPT_MARKER: "<!-- agent-implement-attempt -->"
   BASE_BRANCH: dev
   BRANCH_POINT: dev
+  CONFIG_RETRY_HOURS: "24"
+  ENVIRONMENT_STOP_PATTERN: EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|could not resolve host|network is unreachable|temporary failure in name resolution
   GH_AW_ALLOWED_BOTS: personalcorpacc-agentic-loop[bot],github-actions[bot]
   GIT_AUTHOR_EMAIL: personalcorpacc-agentic-loop[bot]@users.noreply.github.com
   GIT_AUTHOR_NAME: personalcorpacc-agentic-loop[bot]
@@ -470,6 +475,8 @@ jobs:
           ATTEMPT_MARKER: ""
           BASE_BRANCH: ""
           BRANCH_POINT: ""
+          CONFIG_RETRY_HOURS: ""
+          ENVIRONMENT_STOP_PATTERN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_BOTS: ""
           GH_AW_ENV_BASE_BRANCH: ${{ env.BASE_BRANCH }}
@@ -572,6 +579,8 @@ jobs:
           ATTEMPT_MARKER: ""
           BASE_BRANCH: ""
           BRANCH_POINT: ""
+          CONFIG_RETRY_HOURS: ""
+          ENVIRONMENT_STOP_PATTERN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_BOTS: ""
           GH_AW_ENGINE_ID: opencode
@@ -693,6 +702,8 @@ jobs:
           ATTEMPT_MARKER: ""
           BASE_BRANCH: ""
           BRANCH_POINT: ""
+          CONFIG_RETRY_HOURS: ""
+          ENVIRONMENT_STOP_PATTERN: ""
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_BOTS: ""
           GH_AW_ENV_BASE_BRANCH: ${{ env.BASE_BRANCH }}
@@ -771,6 +782,8 @@ jobs:
           ATTEMPT_MARKER: ""
           BASE_BRANCH: ""
           BRANCH_POINT: ""
+          CONFIG_RETRY_HOURS: ""
+          ENVIRONMENT_STOP_PATTERN: ""
           GH_AW_ALLOWED_BOTS: ""
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
@@ -822,6 +835,8 @@ jobs:
           ATTEMPT_MARKER: ""
           BASE_BRANCH: ""
           BRANCH_POINT: ""
+          CONFIG_RETRY_HOURS: ""
+          ENVIRONMENT_STOP_PATTERN: ""
           GH_AW_ALLOWED_BOTS: ""
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ENDPOINTS: ""
@@ -952,26 +967,18 @@ jobs:
           permission-workflows: write
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
-      - name: Release the issue
+      - name: Release the reservation
         uses: ./.github/actions/remove-issue-labels
         with:
           issue-number: ${{ inputs.issue-number }}
-          labels: |
-            ${{ env.WORKING_LABEL }}
-            ${{ env.IMPLEMENT_LABEL }}
+          labels: ${{ env.WORKING_LABEL }}
           token: ${{ steps.app-token.outputs.token }}
-      - name: Hand it to a person
-        uses: ./.github/actions/add-issue-labels
-        with:
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.REVIEW_LABEL }}
-          token: ${{ steps.app-token.outputs.token }}
-      - name: Say why
+      - name: Say why, and that it will be tried again
         uses: ./.github/actions/create-issue-comment
         with:
           body: |
-            ${{ env.IMPLEMENT_MARKER }}
-            The implement run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue, and a retry would stop the same way. The run's activation job says what it could not do. Once that is fixed, remove `${{ env.REVIEW_LABEL }}` and add `${{ env.IMPLEMENT_LABEL }}` again.
+            <!-- agent-retry-pending: implement configuration -->
+            The implement run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue. The run's activation job says what it could not do. The issue keeps `${{ env.IMPLEMENT_LABEL }}` and is tried again every ${{ env.CONFIG_RETRY_HOURS }} hours until the setup is fixed; the loop's digest lists it until then.
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           issue-number: ${{ inputs.issue-number }}
           token: ${{ steps.app-token.outputs.token }}
@@ -979,8 +986,8 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue is released and handed to a person.' }}"
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue keeps its label and is tried again once the retry window passes.' }}"
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'activation-failed' }}
           route: implement
           subject: "#${{ inputs.issue-number }}"
@@ -2377,10 +2384,28 @@ jobs:
         if: needs.safe_outputs.outputs.created_pr_number == ''
         run: bash ./.github/actions/read-implement-outcome/read-implement-outcome.sh
         env:
+          ENVIRONMENT_STOP_PATTERN: ${{ env.ENVIRONMENT_STOP_PATTERN }}
           GH_TOKEN: ${{ github.token }}
           OUTPUT_FILE: ${{ steps.agent-output.outputs.output-file }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+      - name: Say the network stop will be retried
+        if: steps.pipeline.outputs.environment == 'true'
+        uses: ./.github/actions/create-issue-comment
+        with:
+          body: |
+            <!-- agent-retry-pending: implement outage -->
+            The agent stopped on its sandbox's network (`${{ steps.pipeline.outputs.reason }}`), not on the work. Nothing is wrong with the issue. It keeps `${{ env.IMPLEMENT_LABEL }}`, and the hourly sweep starts it again.
+            [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          issue-number: ${{ inputs.issue-number }}
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Release the reservation until the retry
+        if: steps.pipeline.outputs.environment == 'true'
+        uses: ./.github/actions/remove-issue-labels
+        with:
+          issue-number: ${{ inputs.issue-number }}
+          labels: ${{ env.WORKING_LABEL }}
+          token: ${{ steps.app-token.outputs.token }}
       - name: Say why no pull request was opened
         if: steps.pipeline.outputs.declined == 'true'
         uses: ./.github/actions/create-issue-comment
@@ -2414,7 +2439,7 @@ jobs:
         with:
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || 'no-eligible-change' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || steps.pipeline.outputs.environment == 'true' && 'egress-blocked' || 'no-eligible-change' }}
           route: implement
           subject: "${{ format('#{0}', inputs.issue-number) }}"
       - name: Pick up queued work
@@ -2434,6 +2459,7 @@ jobs:
       - eligibility
       - hold
       - incomplete
+      - recover_patch
       - reserve
       - safe_outputs
     if: >
@@ -2456,9 +2482,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
-      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"activation_failed\":\"activation_failed\",\"agent\":\"agent\",\"conclude\":\"conclude\",\"conclusion\":\"conclusion\",\"eligibility\":\"eligibility\",\"hold\":\"hold\",\"incomplete\":\"incomplete\",\"pre_activation\":\"pre_activation\",\"reserve\":\"reserve\",\"safe_outputs\":\"safe_outputs\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"activation_failed\":{\"result\":\"${{ needs.activation_failed.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"conclude\":{\"result\":\"${{ needs.conclude.result }}\"},\"eligibility\":{\"result\":\"${{ needs.eligibility.result }}\"},\"hold\":{\"result\":\"${{ needs.hold.result }}\"},\"incomplete\":{\"result\":\"${{ needs.incomplete.result }}\"},\"reserve\":{\"result\":\"${{ needs.reserve.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
-      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"activation_failed\":true,\"agent\":true,\"conclude\":true,\"conclusion\":true,\"eligibility\":true,\"hold\":true,\"incomplete\":true,\"pre_activation\":true,\"reserve\":true,\"safe_outputs\":true}"
+      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"activation_failed\":\"activation_failed\",\"agent\":\"agent\",\"conclude\":\"conclude\",\"conclusion\":\"conclusion\",\"eligibility\":\"eligibility\",\"hold\":\"hold\",\"incomplete\":\"incomplete\",\"pre_activation\":\"pre_activation\",\"recover_patch\":\"recover_patch\",\"reserve\":\"reserve\",\"safe_outputs\":\"safe_outputs\"}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"activation_failed\":{\"result\":\"${{ needs.activation_failed.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"conclude\":{\"result\":\"${{ needs.conclude.result }}\"},\"eligibility\":{\"result\":\"${{ needs.eligibility.result }}\"},\"hold\":{\"result\":\"${{ needs.hold.result }}\"},\"incomplete\":{\"result\":\"${{ needs.incomplete.result }}\"},\"recover_patch\":{\"result\":\"${{ needs.recover_patch.result }}\"},\"reserve\":{\"result\":\"${{ needs.reserve.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
+      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"activation_failed\":true,\"agent\":true,\"conclude\":true,\"conclusion\":true,\"eligibility\":true,\"hold\":true,\"incomplete\":true,\"pre_activation\":true,\"recover_patch\":true,\"reserve\":true,\"safe_outputs\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
@@ -2855,9 +2881,10 @@ jobs:
       - activation
       - agent
       - eligibility
+      - recover_patch
       - safe_outputs
     if: >
-      always() && needs.eligibility.outputs.eligible == 'true' && (
+      always() && needs.eligibility.outputs.eligible == 'true' && needs.recover_patch.outputs.result != 'opened' && needs.recover_patch.outputs.result != 'conflict' && needs.recover_patch.outputs.result != 'pushed' && (
       needs.agent.result != 'success' ||
       needs.safe_outputs.result != 'success'
       )
@@ -3050,6 +3077,81 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'check_membership.cjs'));
             await main();
+
+  recover_patch:
+    name: recover_patch
+    needs:
+      - activation
+      - agent
+      - safe_outputs
+    if: >
+      always() && needs.agent.result == 'success' && needs.safe_outputs.result == 'failure' && needs.safe_outputs.outputs.created_pr_number == ''
+    runs-on: ubuntu-24.04
+    # Permissions for the recover_patch job (workflow permissions default to none).
+    permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
+      contents: read
+      issues: write # Create or update issues and comments.
+    outputs:
+      result: "${{ steps.recover.outputs.result }}"
+    steps:
+      - name: Configure GH_HOST for enterprise compatibility
+        id: ghes-host-config
+        shell: bash
+        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
+          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+          GH_HOST="${GITHUB_SERVER_URL#https://}"
+          GH_HOST="${GH_HOST#http://}"
+          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create bot token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: write
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-workflows: write
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+      - name: Download the agent artefact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.activation.outputs.artifact_prefix }}agent
+          path: agent-artifact
+        continue-on-error: true
+      - name: Refuse a branch this loop may not write
+        uses: ./.github/actions/guard-branch-write
+        with:
+          branch: agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered
+      - name: Apply the change onto the branch point as it is now
+        id: recover
+        run: bash ./.github/actions/recover-stale-patch/recover-stale-patch.sh
+        env:
+          BRANCH: agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+          PATCH_DIR: agent-artifact
+          PUSHED_PREFIX: agent/${{ inputs.issue-number }}-${{ github.run_id }}/
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Record the outcome
+        if: always() && (steps.app-token.outcome == 'failure' || steps.recover.outputs.result != '' && steps.recover.outputs.result != 'none')
+        uses: ./.github/actions/record-outcome
+        with:
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token was refused, so the change could not be recovered.' || steps.recover.outputs.result == 'opened' && format('The change could not be published by the run, so the loop applied it onto the branch point and opened #{0}.', steps.recover.outputs.pr) || steps.recover.outputs.result == 'conflict' && 'The change conflicts with what landed on the branch point while it ran; nothing was pushed and the issue is a person''s.' || 'The run pushed its branch after all; the open-pushed-change sweep opens its pull request.' }}"
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'handed-to-human' || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'conflict-handed-off' || 'already-present' }}
+          route: implement
+          subject: "#${{ inputs.issue-number }}"
 
   reserve:
     name: reserve
