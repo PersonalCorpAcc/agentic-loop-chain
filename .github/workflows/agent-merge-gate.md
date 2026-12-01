@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-merge-gate.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-merge-gate.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -75,7 +75,7 @@ name: "Agent: Merge Gate"
 # Router-only worker. The Work Router owns triggers, classification, and rung 1-2 checks.
 # This workflow receives the classified inputs and runs rung 3+.
 imports:
-  - shared/platform-defaults.md
+  - shared/loop-defaults.md
   - shared/stack-node-pnpm.md
 on:
   workflow_call:
@@ -444,11 +444,11 @@ jobs:
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.review_blocked == 'true'
         uses: ./.github/actions/record-outcome
         with:
-          outcome: handed-to-human
-          reason: changes-requested
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'changes-requested' }}
           route: merge-gate
           subject: ${{ format('#{0}', needs.subject.outputs.pr) }}
-          detail: "A reviewer has requested changes on this pull request, so the gate leaves it alone until those threads are resolved. Answering a review is apply-review's job, not the gate's."
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'A reviewer has requested changes on this pull request, so the gate leaves it alone until those threads are resolved. Answering a review is apply-review''s job, not the gate''s.' }}"
 
   reserve:
     needs: subject
@@ -535,7 +535,7 @@ jobs:
     if: >
       always() &&
       needs.agent.result == 'success' &&
-      needs.safe_outputs.result == 'success'
+      (needs.safe_outputs.result == 'success' || needs.safe_outputs.result == 'failure')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -596,9 +596,12 @@ jobs:
   conclude:
     needs: [activation, subject, protected_changes, agent, safe_outputs, validate_output]
     if: >
+       always() &&
+       needs.subject.result == 'success' &&
+       needs.protected_changes.result == 'success' &&
        needs.subject.outputs.advise != 'true' &&
        needs.agent.result == 'success' &&
-        needs.safe_outputs.result == 'success' &&
+        (needs.safe_outputs.result == 'success' || needs.safe_outputs.result == 'failure') &&
         needs.validate_output.outputs.valid == 'true' &&
        (needs.protected_changes.outputs.requires_review != 'true' || needs.validate_output.outputs.outcome != 'merge')
     runs-on: ubuntu-24.04
@@ -837,6 +840,13 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
+      - name: Flag a promotion held for review
+        if: steps.plan.outputs.flag_promotion_review == 'true'
+        uses: ./.github/actions/add-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.pr }}
+          labels: ${{ env.REVIEW_LABEL }}
       # The reservation only. The pull request is still open and still waiting, so pr-pending
       # stays until the merge path below retires it.
       - name: Release review outcome
@@ -864,15 +874,23 @@ jobs:
       # route, which sees the bot's own App-token merge as the same `closed` event a person's
       # merge raises: a transition with two owners is a transition that happens twice or not
       # at all (FR-035, FR-051).
+      # The checkout above takes the App token, so a refused token skipped it and left this job
+      # without the outcome action that says so (T194).
+      - name: Check out the outcome action when the token was refused
+        if: always() && steps.app-token.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/record-outcome
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.settle.outputs.record_outcome }}
-          reason: ${{ steps.settle.outputs.record_reason }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.settle.outputs.record_outcome }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.settle.outputs.record_reason }}
           route: merge-gate
           subject: ${{ needs.subject.outputs.pr && format('#{0}', needs.subject.outputs.pr) || '-' }}
-          detail: "${{ steps.settle.outputs.record_detail }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.settle.outputs.record_detail }}"
   incomplete:
     needs: [activation, subject, protected_changes, agent, safe_outputs, validate_output]
     # A pull request a reviewer has asked to change is not an incomplete run: the agent was
@@ -888,7 +906,7 @@ jobs:
        (needs.protected_changes.outputs.requires_review != 'true' || needs.subject.outputs.conclusion == 'failure') &&
        (
          needs.agent.result != 'success' ||
-         needs.safe_outputs.result != 'success' ||
+         (needs.safe_outputs.result != 'success' && needs.safe_outputs.result != 'failure') ||
          needs.validate_output.outputs.valid != 'true'
        )
     runs-on: ubuntu-24.04

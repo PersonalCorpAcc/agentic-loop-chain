@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/work-router.yml. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/work-router.yml. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -96,6 +96,9 @@ on:
   # branch with secrets, but the gate's subject job rejects any PR that is not open and
   # bot-authored, so a fork PR's failing CI cannot start privileged work. In shadow mode it
   # takes a person's pull request advise-only, refuses a fork's, and writes one comment.
+  #
+  # CI on a person's push to a stage branch arrives here too, and is the base-churn route's
+  # (T236): the open agent pull requests the push left conflicting are named to its author.
   workflow_run:
     workflows: ["CI"]
     types: [completed]
@@ -216,6 +219,8 @@ jobs:
     # The one job in this file that does not take the adopter's runner, and must not: it
     # exists to say whether their fleet is online, and a job queued on an offline fleet
     # never starts -- so the check that would have reported it would be the thing waiting.
+    # runners.preflight overrides it for a repository with no GitHub Actions minutes, where a
+    # job on GitHub's runner fails every router run (30/11/2026).
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -468,11 +473,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: acted
-          reason: dispatched
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'acted' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'dispatched' }}
           route: triage
           subject: ${{ format('#{0}', needs.classify.outputs.issue-number) }}
-          detail: "Dispatched a trusted triage run for an outside collaborator's issue."
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'Dispatched a trusted triage run for an outside collaborator''s issue.' }}"
 
   call-triage:
     needs: [classify, authorize]
@@ -760,8 +765,20 @@ jobs:
       # stays held until somebody says otherwise, or the next promotion cycle re-opens the
       # same rejected change tomorrow. Except one the promotion route closed because a newer
       # snapshot replaced it after CI failed, which it marks before closing (FR-153).
+      # Nor one whose snapshot the stage below had already moved past: closing a stale snapshot is
+      # not a refusal, and a newer promotion carries the same issues (board LIVE-01, loopscope #512).
+      - name: Tell a stale promotion from a refused one
+        id: superseded
+        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.classify.outputs.pr-number }}
+          BASE: ${{ needs.classify.outputs.pr-base }}
+          STAGES: "dev,test,main"
+        run: bash ./.github/actions/stage-merge/promotion-superseded.sh
       - name: Hold a change whose promotion was refused
-        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:')
+        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:') && steps.superseded.outputs.superseded != 'true'
         uses: ./.github/actions/add-issue-labels
         with:
           token: ${{ github.token }}
@@ -790,7 +807,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: bash ./.github/actions/stage-merge/carry-stage-down.sh
       - name: Say why the change is held
-        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true'
+        if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:') && steps.superseded.outputs.superseded != 'true'
         uses: ./.github/actions/create-issue-comment
         with:
           token: ${{ github.token }}
@@ -811,13 +828,13 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.change.outputs.issue == '' && 'no-action' || 'acted' }}
-          reason: ${{ steps.change.outputs.issue == '' && 'no-linked-issue' || needs.classify.outputs.pr-merged == 'true' && 'merged' || steps.change.outputs.promotion == 'true' && 'hold' || 'labelled' }}
+          outcome: ${{ steps.carry-token.outcome == 'failure' && 'failed' || steps.change.outputs.issue == '' && 'no-action' || 'acted' }}
+          reason: ${{ steps.carry-token.outcome == 'failure' && 'credential-refused' || steps.change.outputs.issue == '' && 'no-linked-issue' || needs.classify.outputs.pr-merged == 'true' && 'merged' || steps.change.outputs.promotion == 'true' && 'hold' || 'labelled' }}
           route: stage-merge
           subject: ${{ format('#{0}', needs.classify.outputs.pr-number) }}
           # The count is in the line because a promotion under env-promotion carries several
           # issues and an outcome naming one of them reads as though the others were missed.
-          detail: "${{ steps.change.outputs.issue == '' && 'The pull request closed on a stage but belongs to no issue this loop knows.' || needs.classify.outputs.pr-merged == 'true' && format('Issue #{0} reached {1} ({2} issue(s) carried).', steps.change.outputs.issue, needs.classify.outputs.pr-base, steps.change.outputs.issue_count) || format('Pull request closed without merging; issue #{0} released.', steps.change.outputs.issue) }}"
+          detail: "${{ steps.carry-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.change.outputs.issue == '' && 'The pull request closed on a stage but belongs to no issue this loop knows.' || needs.classify.outputs.pr-merged == 'true' && format('Issue #{0} reached {1} ({2} issue(s) carried).', steps.change.outputs.issue, needs.classify.outputs.pr-base, steps.change.outputs.issue_count) || format('Pull request closed without merging; issue #{0} released.', steps.change.outputs.issue) }}"
 
   # A hotfix goes to the release branch first, because that is what is in production, and
   # then back to the trunk -- in that order, or the next release cuts a branch without it and
@@ -888,11 +905,11 @@ jobs:
         if: always() && steps.decide.outputs.carry == 'true'
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.carry.outputs.carried == 'true' && 'acted' || 'handed-to-human' }}
-          reason: ${{ steps.carry.outputs.carried == 'true' && 'acted' || 'conflict-handed-off' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.carry.outputs.carried == 'true' && 'acted' || 'handed-to-human' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.carry.outputs.carried == 'true' && 'acted' || 'conflict-handed-off' }}
           route: stage-merge
           subject: ${{ format('#{0}', steps.decide.outputs.issue) }}
-          detail: "${{ steps.carry.outputs.carried == 'true' && format('The hotfix on {0} is on its way back to {1}.', needs.classify.outputs.pr-base, 'the trunk') || 'The hotfix does not apply cleanly onto the trunk; nothing was pushed.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.carry.outputs.carried == 'true' && format('The hotfix on {0} is on its way back to {1}.', needs.classify.outputs.pr-base, 'the trunk') || 'The hotfix does not apply cleanly onto the trunk; nothing was pushed.' }}"
 
   detect-pr-conflicts:
     needs: classify
@@ -953,10 +970,63 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
-          reason: ${{ job.status == 'success' && 'acted' || 'invalid-input' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: detect-pr-conflicts
-          detail: "${{ job.status == 'success' && 'Swept the bot pull requests for conflicts and failed CI; the step log names each one and what was decided.' || 'The conflict sweep did not finish; the step log names the last pull request it reached.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'Swept the bot pull requests for conflicts and failed CI; the step log names each one and what was decided.' || 'The conflict sweep did not finish; the step log names the last pull request it reached.' }}"
+
+  # Base churn (T236): CI finished on a person's push to a stage branch, and the open agent pull
+  # requests that push left conflicting are named on the merged pull request it came from, or on
+  # the commit. Rides the CI run the push already started; the classifier admits a person's push
+  # only, because the conflict sweep above already re-gates the loop's own merges.
+  base-churn:
+    needs: classify
+    if: needs.classify.outputs.route == 'base-churn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # One notice per pushed commit: a CI re-run on the same push queues behind the first and
+    # finds its marker.
+    concurrency:
+      group: base-churn-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/detect-pr-conflicts
+            .github/actions/merge-gate-sweep
+            .github/actions/resolve-pr-issue
+            .github/actions/markers
+            .github/actions/record-outcome
+      - name: Create bot token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Name the agent pull requests the push left conflicting
+        id: notify
+        env:
+          # The App's token: the comment is the App's, so its marker is one only the App writes.
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+        run: bash ./.github/actions/detect-pr-conflicts/notify-base-churn.sh
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/record-outcome
+        with:
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.notify.outcome == 'failure' && 'failed' || steps.notify.outputs.outcome || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.notify.outcome == 'failure' && 'invalid-input' || steps.notify.outputs.reason || 'no-churn' }}
+          route: base-churn
+          subject: ${{ steps.notify.outputs.subject || '-' }}
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.notify.outcome == 'failure' && 'The base-churn notice stopped on an error; the step log says where.' || steps.notify.outputs.reason == 'churn-reported' && format('Told {0} which open agent pull requests the push of {1} to {2} left conflicting.', steps.notify.outputs.subject, github.event.workflow_run.head_sha, github.event.workflow_run.head_branch) || steps.notify.outputs.reason == 'churn-already-reported' && format('{0} has already been told what this push invalidated.', steps.notify.outputs.subject) || format('The push to {0} left no open agent pull request conflicting.', github.event.workflow_run.head_branch) }}"
 
   # Every router run is a chance to start the reconcile belt, whose schedule GitHub delivered
   # about three times a day; this starts one when none has for half an hour (FR-138). No model,
@@ -1000,10 +1070,10 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.nudge.outcome == 'success' && steps.nudge.outputs.outcome || 'failed' }}
-          reason: ${{ steps.nudge.outcome == 'success' && steps.nudge.outputs.reason || 'dispatch-refused' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.nudge.outcome == 'success' && steps.nudge.outputs.outcome || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.nudge.outcome == 'success' && steps.nudge.outputs.reason || 'dispatch-refused' }}
           route: nudge-reconcile
-          detail: "${{ steps.nudge.outputs.reason == 'dispatched' && 'Started a reconcile belt; none had for half an hour.' || steps.nudge.outputs.reason == 'belt-recent' && 'A reconcile belt is waiting, running or started recently; nothing to start.' || 'Could not start the reconcile belt; the next router run will try again.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.nudge.outputs.reason == 'dispatched' && 'Started a reconcile belt; none had for half an hour.' || steps.nudge.outputs.reason == 'belt-recent' && 'A reconcile belt is waiting, running or started recently; nothing to start.' || 'Could not start the reconcile belt; the next router run will try again.' }}"
 
   reconcile-bot-pr-runs:
     needs: classify
@@ -1108,6 +1178,8 @@ jobs:
             bash ./.github/actions/retry-pending/release-stale-pending.sh ||
             echo "::warning::The stale pr-pending sweep did not finish; the merge-gate sweep below still runs."
 
+          # Deployments that failed, stalled, never started or do not answer: one issue per
+          # environment for a person (feature 008). Installed only when the profile names one.
           # A parent whose children are all closed is finished; nothing else closes it (FR-146).
           bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||
             echo "::warning::The finished-parent sweep did not finish; the merge-gate sweep below still runs."
@@ -1121,10 +1193,10 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
-          reason: ${{ job.status == 'success' && 'acted' || 'invalid-input' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: reconcile-bot-pr-runs
-          detail: "${{ job.status == 'success' && 'Reconciled the bot pull requests and the stale reservations; the step log names each one and what was decided.' || 'The hourly reconcile did not finish; the step log names the last pull request it reached.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'Reconciled the bot pull requests and the stale reservations; the step log names each one and what was decided.' || 'The hourly reconcile did not finish; the step log names the last pull request it reached.' }}"
 
   # Named `promote`, not `call-promote`: that prefix belongs to jobs that call a worker with
   # an agent inside it, and the metrics collector matches on it. This job runs no model at
@@ -1174,13 +1246,13 @@ jobs:
           # A step that died reported `acted / promoted` with a hole where the count goes,
           # because an unset output is an empty string and an empty string is not '0'. The
           # step's own result is asked first, so a failed promotion says it failed (FR-058).
-          outcome: ${{ steps.promote.outcome == 'failure' && 'failed' || steps.promote.outputs.promoted == '0' && 'no-action' || 'acted' }}
-          reason: ${{ steps.promote.outcome == 'failure' && 'promotion-failed' || steps.promote.outputs.promoted == '0' && (steps.promote.outputs.reason || 'no-eligible-change') || 'promoted' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.promote.outcome == 'failure' && 'failed' || steps.promote.outputs.promoted == '0' && 'no-action' || 'acted' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.promote.outcome == 'failure' && 'promotion-failed' || steps.promote.outputs.promoted == '0' && (steps.promote.outputs.reason || 'no-eligible-change') || 'promoted' }}
           route: promote
           # Not "opened N pull requests": under `release-branch` this route cuts a branch and
           # opens nothing, and it reported opening one anyway. The count is of things moved,
           # and the step log is where the reader finds out what kind (FR-055, FR-058).
-          detail: "${{ steps.promote.outcome == 'failure' && 'The promotion route stopped on an error; the step log says which change it was working on.' || steps.promote.outputs.promoted == '0' && 'Nothing was ready to promote; the step log says what was considered and why each one waited.' || format('The promotion route moved {0} thing(s); the step log says which.', steps.promote.outputs.promoted) }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.promote.outcome == 'failure' && 'The promotion route stopped on an error; the step log says which change it was working on.' || steps.promote.outputs.promoted == '0' && 'Nothing was ready to promote; the step log says what was considered and why each one waited.' || format('The promotion route moved {0} thing(s); the step log says which.', steps.promote.outputs.promoted) }}"
 
   # The other direction of the chain, and named `sync-stages` for the same reason `promote`
   # is not `call-sync-stages`: no model runs here at all. Which content an earlier stage is
@@ -1230,10 +1302,10 @@ jobs:
           # The reason is read before the count: a run that repaired two hops and handed a
           # third to a person is handed-to-human, because that is the part somebody has to
           # act on (FR-086, FR-058).
-          outcome: ${{ steps.sync.outputs.reason == 'conflict-handed-off' && 'handed-to-human' || steps.sync.outputs.opened == '0' && 'no-action' || 'acted' }}
-          reason: ${{ steps.sync.outputs.reason || (steps.sync.outputs.opened == '0' && 'stages-aligned' || 'acted') }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.sync.outputs.reason == 'conflict-handed-off' && 'handed-to-human' || steps.sync.outputs.opened == '0' && 'no-action' || 'acted' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.sync.outputs.reason || (steps.sync.outputs.opened == '0' && 'stages-aligned' || 'acted') }}
           route: sync-stages
-          detail: "${{ steps.sync.outputs.opened == '0' && 'Every stage carries the content of the ones after it, or the step log says which pair could not be carried and why.' || format('Opened {0} pull request(s) carrying content back down the chain.', steps.sync.outputs.opened) }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.sync.outputs.opened == '0' && 'Every stage carries the content of the ones after it, or the step log says which pair could not be carried and why.' || format('Opened {0} pull request(s) carrying content back down the chain.', steps.sync.outputs.opened) }}"
 
   # CI failed on a push to a stage branch, or on a promotion or back-propagation pull request,
   # and handed it over from inside CI (FR-153). Nothing else would fix it: the gate's agent fixes
@@ -1286,11 +1358,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ steps.open.outcome == 'failure' && 'failed' || steps.open.outputs.outcome || 'no-action' }}
-          reason: ${{ steps.open.outcome == 'failure' && 'ci-break-failed' || steps.open.outputs.reason || 'ci-recovered' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.open.outcome == 'failure' && 'failed' || steps.open.outputs.outcome || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.open.outcome == 'failure' && 'ci-break-failed' || steps.open.outputs.reason || 'ci-recovered' }}
           route: ci-break
           subject: ${{ steps.open.outputs.issue && format('#{0}', steps.open.outputs.issue) || '-' }}
-          detail: "${{ steps.open.outcome == 'failure' && 'The CI-break route stopped on an error; the step log says where.' || steps.open.outputs.reason == 'fix-requested' && format('Opened #{0} to fix the CI break in run {1}.', steps.open.outputs.issue, needs.classify.outputs.ci-run-id) || steps.open.outputs.reason == 'duplicate-in-flight' && format('#{0} is already fixing a CI break.', steps.open.outputs.issue) || 'The run did not fail, or its branch is green again; nothing to fix.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.open.outcome == 'failure' && 'The CI-break route stopped on an error; the step log says where.' || steps.open.outputs.reason == 'fix-requested' && format('Opened #{0} to fix the CI break in run {1}.', steps.open.outputs.issue, needs.classify.outputs.ci-run-id) || steps.open.outputs.reason == 'duplicate-in-flight' && format('#{0} is already fixing a CI break.', steps.open.outputs.issue) || 'The run did not fail, or its branch is green again; nothing to fix.' }}"
 
   audit-close:
     needs: classify

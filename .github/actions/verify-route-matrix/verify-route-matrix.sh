@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/verify-route-matrix/verify-route-matrix.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -38,6 +38,7 @@ route_field() {
   (
     unset EVENT ACTION LABEL ISSUE_LABELS EVENT_ISSUE_NUMBER EVENT_PR_NUMBER \
       COMMENT_ON_PR COMMENT_SENDER_TYPE RUN_PR_NUMBER RUN_CONCLUSION RUN_ID \
+      RUN_EVENT RUN_HEAD_BRANCH RUN_ACTOR \
       SCHEDULE OPERATION INPUT_ISSUE_NUMBER INPUT_PR_NUMBER INPUT_MODE \
       INPUT_CI_CONCLUSION INPUT_CI_RUN_ID INPUT_TRIGGER_KIND \
       PR_MERGED PR_BASE_REF
@@ -585,6 +586,23 @@ else
       echo "FAIL: reason '${used}' is written in an installed file but is not in the enumeration in record-outcome.sh" >&2
     fi
   done < <(bash "${HERE}/../record-outcome/list-reasons.sh" "${HERE}/.." "${HERE}/../../workflows")
+
+  # A job that mints an App token says so when the forge refused it. The reconcile belt wrote
+  # `invalid-input` for an App not installed on the repository, two days of scheduled runs that
+  # all failed at the token sent their reader to look at inputs (T194). The same helper the
+  # package's own test runs.
+  token_files=("$ROUTER_YML")
+  for worker in "${HERE}/../../workflows"/agent-*.md; do [ -f "$worker" ] && token_files+=("$worker"); done
+  if blind="$(bash "${HERE}/../record-outcome/list-token-blind-jobs.sh" "${token_files[@]}")"; then
+    while IFS= read -r job; do
+      [ -n "$job" ] || continue
+      OUTCOME_OK=0
+      echo "FAIL: ${job} mints an App token but its outcome cannot say credential-refused when the token step failed" >&2
+    done <<<"$blind"
+  else
+    OUTCOME_OK=0
+    echo "FAIL: could not read the workflows to check that a refused App token is recorded as credential-refused" >&2
+  fi
 fi
 if [ "$OUTCOME_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
@@ -993,6 +1011,32 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
           PR_BASE_REF="$stage" EVENT_PR_NUMBER=7)"
     fi
   done
+
+  # Base churn (T236): CI finishing on a person's push to a stage tells that push which open
+  # agent pull requests it left conflicting, whatever CI concluded. The loop's own pushes are the
+  # conflict sweep's, and a push to a branch that is no stage is nobody's churn.
+  for stage in "${STAGE_BRANCHES[@]}"; do
+    assert_route "a person's push to stage '${stage}' routes to base-churn once CI finishes" base-churn \
+      EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=octocat RUN_CONCLUSION=success RUN_ID=91
+    assert_route "a person's push to stage '${stage}' whose CI failed still routes to base-churn" base-churn \
+      EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=octocat RUN_CONCLUSION=failure RUN_ID=91
+    assert_route "the App's own push to stage '${stage}' is not base churn" none \
+      EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=personalcorpacc-agentic-loop[bot] RUN_CONCLUSION=success RUN_ID=91
+  done
+  assert_route "a push to a branch that is no stage is not base churn" none \
+    EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH=chore/not-a-stage RUN_ACTOR=octocat RUN_CONCLUSION=success RUN_ID=91
+  assert_route "a failed CI run on a pull request still routes to the gate, even from a push" merge-gate \
+    EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="${STAGE_BRANCHES[0]}" RUN_ACTOR=octocat RUN_CONCLUSION=failure RUN_PR_NUMBER=7 RUN_ID=91
+  BASE_CHURN_JOB="$(tr -d '\r' <"$ROUTER_YML" | sed -n '/^  base-churn:$/,/^  [a-z][a-z0-9-]*:$/p')"
+  if grep -q 'run: bash ./.github/actions/detect-pr-conflicts/notify-base-churn.sh' <<<"$BASE_CHURN_JOB" &&
+    grep -q 'group: base-churn-${{ github.event.workflow_run.head_sha }}' <<<"$BASE_CHURN_JOB" &&
+    grep -q 'GH_TOKEN: ${{ steps.app-token.outputs.token }}' <<<"$BASE_CHURN_JOB" &&
+    [ -f "${HERE}/../detect-pr-conflicts/notify-base-churn.sh" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: the base-churn job does not run notify-base-churn.sh with the App token, one push at a time" >&2
+  fi
 
   MERGED_STAGE_LABEL_FOR_TEST="$(printf '%s' "merged-{stage}" | sed "s/{stage}/${STAGE_BRANCHES[0]}/")"
   # The route writes labels with the plain workflow token, and a label event re-enters the
@@ -1405,7 +1449,7 @@ if [ -f "${HERE}/../../workflows/agent-triage.md" ]; then
 fi
 
 for route in refine implement triage apply-review merge-gate audit bot-approve \
-  audit-close cleanup-artifacts reconcile-bot-pr-runs validate release ci-break; do
+  audit-close cleanup-artifacts reconcile-bot-pr-runs validate release ci-break base-churn; do
   if grep -q "route == '${route}'" "$ROUTER_YML"; then
     PASS=$((PASS + 1))
   else

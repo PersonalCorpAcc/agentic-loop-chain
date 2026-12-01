@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/promote-change/promote-change.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/promote-change/promote-change.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # Move the changes that are ready one stage along the chain (FR-031).
 #
@@ -460,9 +460,14 @@ promote_by_snapshot() {
     issue_shas="$(mktemp)"
     mapfile -t issues < <(ISSUE_SHAS_FILE="$issue_shas" issues_behind "${commits[@]}")
     if [ "${#issues[@]}" -eq 0 ]; then
-      note "::warning::The ${#commits[@]} commit(s) ${previous} has ahead of ${next} belong to no issue this loop knows, so nothing would be labelled or closed when they land. Leaving ${next} to a person."
-      skipped_because "no-eligible-change"
-      continue
+      # A person's change made outside the loop carries no issue. The profile decides whether such
+      # a stage waits for a person or goes on as a snapshot with nothing to label (LIVE-02).
+      if [ "${PROMOTE_UNTRACKED:-false}" != true ]; then
+        note "::warning::The ${#commits[@]} commit(s) ${previous} has ahead of ${next} belong to no issue this loop knows, so nothing would be labelled or closed when they land. Leaving ${next} to a person."
+        skipped_because "no-eligible-change"
+        continue
+      fi
+      note "The ${#commits[@]} commit(s) ${previous} has ahead of ${next} belong to no issue; branching.promoteUntracked carries them anyway."
     fi
 
     # Any signal on any carried change stops the stage. A snapshot cannot leave one commit
