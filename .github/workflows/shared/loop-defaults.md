@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/loop-defaults.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/shared/loop-defaults.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 description: Shared network and safe-output defaults for catalog agent workflows.
 
 network:

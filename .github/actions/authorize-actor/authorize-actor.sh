@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/authorize-actor/authorize-actor.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/authorize-actor/authorize-actor.sh. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # May the actor of this event start an agent? Public repositories must ask before an event can
 # start a model. Writes `trusted` and `is_outside_collaborator` (`true` or `false`) to

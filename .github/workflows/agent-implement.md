@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-implement.md. Profile digest: fae074f6f4f8. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -957,6 +957,9 @@ timeout-minutes: 90
      the full build only when the change crosses module or package boundaries.
    - Tests: run the tests covering the changed files; run the full suite only when
      the change is cross-cutting.
+   - End-to-end tests: when the change moves, renames or removes something a person sees or
+     clicks -- a label, a heading, a control, a route -- find every end-to-end test that uses it
+     and update it in the same change. A unit run cannot see that it broke one.
 
    ```
    ${{ env.VERIFY_COMMANDS }}
