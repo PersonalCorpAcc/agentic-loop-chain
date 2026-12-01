@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/work-router.yml. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -144,6 +144,7 @@ on:
           - release
           # CI's own report of a break no agent's pull request will fix (FR-153).
           - ci-break
+          # The documentation audit (feature 009 FR-028); the belt starts it when due.
       issue-number:
         description: "Issue number (required for refine / implement / triage)"
         required: false
@@ -1163,8 +1164,18 @@ jobs:
           # comment promised a retry that never came (loopscope #265 and #268, 21/11/2026).
           RETRY_AFTER_MINUTES="6" \
             RETRY_ATTEMPTS="5" \
+            CONFIG_RETRY_HOURS="24" \
+            SLOW_RETRY_DAYS="7" SLOW_RETRIES_PER_SWEEP="3" \
             bash ./.github/actions/retry-pending/retry-pending.sh ||
             echo "::warning::The retry sweep did not finish; the sweeps below still run."
+
+          # Work a run pushed and never proposed gets its pull request, before the orphan restart
+          # below would implement the issue all over again (009 FR-016).
+          BRANCH_STEM="agent/" BASE_BRANCH="dev" \
+            BOT_LOGIN="personalcorpacc-agentic-loop[bot]" IMPLEMENT_LABEL="implement" \
+            PR_PENDING_LABEL="pr-pending" MIN_AGE_MINUTES="90" \
+            bash ./.github/actions/reconcile/open-pushed-change.sh ||
+            echo "::warning::The pushed-change sweep did not finish; the sweeps below still run."
 
           # Implement work nothing else will start: the label event was dropped, a failed run's
           # re-dispatch was lost, a run was cancelled. Read from state, not from an event, so it
@@ -1187,6 +1198,8 @@ jobs:
 
           # Deployments that failed, stalled, never started or do not answer: one issue per
           # environment for a person (feature 008). Installed only when the profile names one.
+          # Dependabot's updates within the profile's scope, armed to merge once the forge's own checks
+          # and rules allow (009 FR-021). Installed only when the profile turns it on.
           # A parent whose children are all closed is finished; nothing else closes it (FR-146).
           bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||
             echo "::warning::The finished-parent sweep did not finish; the merge-gate sweep below still runs."
@@ -1194,6 +1207,8 @@ jobs:
           # Approve bot pull requests' CI, hand one whose CI never came to a person, and dispatch the
           # merge gate where its verdict is due.
           BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+            CI_RERUNS="2" CI_RERUN_WHOLE_AFTER_HOURS="6" \
+            RED_BASE_WAIT_HOURS="2" REVIEW_LABEL="review" \
             bash ./.github/actions/reconcile/sweep-bot-pull-requests.sh ||
             echo "::warning::The pull request sweep did not reach the end of the list; the next sweep will try again."
       - name: Record the outcome
@@ -1390,6 +1405,9 @@ jobs:
       - uses: ./.github/actions/audit-close
         with:
           token: ${{ github.token }}
+          # A report nobody actioned stops holding an audit slot (feature 009 FR-020).
+          stale-label: stale-audit
+          stale-days: "14"
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/record-outcome

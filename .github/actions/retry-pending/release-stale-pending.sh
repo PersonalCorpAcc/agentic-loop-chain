@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/release-stale-pending.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/retry-pending/release-stale-pending.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Hand to a person an issue that still says its pull request is pending when that pull request
 # closed long ago (FR-141). The reconcile belt runs this on every pass.

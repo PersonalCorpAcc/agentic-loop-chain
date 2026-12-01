@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/read-implement-outcome/read-implement-outcome.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/read-implement-outcome/read-implement-outcome.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Read why an implement run opened no pull request (feature 007 WF-12, FR-073).
 #
@@ -47,6 +47,12 @@ if [ -n "${OUTPUT_FILE:-}" ] && [ -f "$OUTPUT_FILE" ]; then
       phase=none
       why=reported-incomplete
       echo "The agent reported the run incomplete: ${incomplete}"
+      # Stopped by the sandbox's network, not by the work: a resolver or connection error is the
+      # environment's, so it is retried as an outage rather than handed to a person (009 FR-010).
+      if [ -n "${ENVIRONMENT_STOP_PATTERN:-}" ] && printf '%s\n' "$incomplete" | grep -qiE -- "$ENVIRONMENT_STOP_PATTERN"; then
+        outcome=environment
+        why="environment-stop"
+      fi
     fi
   elif [ "$has_noop" = true ]; then
     # The agent found the work already done. Nothing changed, so a person confirms and closes it;
@@ -87,7 +93,11 @@ if [ -z "$source" ]; then
 fi
 
 declined=true
-if [ -n "$line" ]; then
+environment=false
+if [ "$outcome" = environment ]; then
+  declined=false
+  environment=true
+elif [ -n "$line" ]; then
   outcome="${line#outcome=}"
   outcome="${outcome%% *}"
   phase="${line#*phase=}"
@@ -107,6 +117,7 @@ fi
   echo "phase=${phase}"
   echo "reason=${why}"
   echo "declined=${declined}"
+  echo "environment=${environment}"
   echo "source=${source}"
 } >> "${GITHUB_OUTPUT:-/dev/stdout}"
 echo "The pipeline's outcome (from the ${source}): ${line:-<no line>} -> ${outcome}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/retry-pending/classify-incomplete.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/retry-pending/classify-incomplete.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Why a worker's run ended without an outcome, as far as the run can tell (FR-087, FR-113).
 # Shared by implement and refine, whose incomplete jobs decide what to do with the answer.
@@ -8,10 +8,13 @@
 #   minutes   how long the agent job ran, or -1 when it cannot be read (treat as long)
 #   billing   true when the provider refused the account (no credit, bad key): never retried
 #   transient true when the run ended on a temporary answer from the provider's edge
+#   cause     runner-lost -- the job's runner was lost or shut down under it; transient -- the
+#             provider's temporary answer; short -- it died early; none -- otherwise
 #   kind      credits  -- the repository's daily AI-credit allowance stopped the agent starting
 #             outage   -- the agent ran briefly and was not refused: what a provider outage
 #                         looks like, and worth repeating. Also a run of any length whose
-#                         last words are the provider's transient answer (see TRANSIENT below)
+#                         last words are the provider's transient answer (see TRANSIENT below),
+#                         or whose runner was lost: nothing was wrong with the work (009 FR-010)
 #             billing  -- as above
 #             final    -- anything else: a run that got this far will fail the same way again
 #
@@ -63,11 +66,23 @@ billing=false
 if [ "$transient" = false ] && [ -n "${REFUSAL_SIGNATURE:-}" ] && grep -qiE "${REFUSAL_SIGNATURE}" "$log"; then
   billing=true
 fi
+
+# The runner went away under the job: GitHub lost a self-hosted runner or shut it down. The job
+# fails with no step failing, or says so in its last lines; the work is not at fault, so it is an
+# outage however long it ran (009 FR-010).
+RUNNER_LOST='The runner has received a shutdown signal|lost communication with the server|The self-hosted runner: .* lost|Runner .* did not respond'
+runner_lost=false
+if grep -qE "$RUNNER_LOST" "$log.tail"; then runner_lost=true; fi
+if [ "$runner_lost" = false ] && [ -n "${job_id:-}" ]; then
+  read -r conclusion failed_steps <<<"$(gh api "repos/$REPO/actions/jobs/${job_id}" \
+    --jq '"\(.conclusion // "") \([.steps[]? | select(.conclusion == "failure")] | length)"' 2>/dev/null || true)"
+  if [ "${conclusion:-}" = failure ] && [ "${failed_steps:-1}" = 0 ]; then runner_lost=true; fi
+fi
 rm -f "$log" "$log.tail"
 
 if [ "${CREDITS_EXCEEDED:-false}" = true ]; then
   kind=credits
-elif [ "$transient" = true ]; then
+elif [ "$transient" = true ] || [ "$runner_lost" = true ]; then
   kind=outage
 elif [ "$billing" = true ]; then
   kind=billing
@@ -77,10 +92,17 @@ else
   kind=final
 fi
 
+cause=none
+if [ "$runner_lost" = true ]; then cause=runner-lost
+elif [ "$transient" = true ]; then cause=transient
+elif [ "$kind" = outage ]; then cause=short
+fi
+
 {
   echo "minutes=$minutes"
   echo "billing=$billing"
   echo "transient=$transient"
+  echo "cause=$cause"
   echo "kind=$kind"
 } >> "$GITHUB_OUTPUT"
-echo "agent job ran for ${minutes}m; transient=${transient}; billing=${billing}; credits exceeded=${CREDITS_EXCEEDED:-false}; kind=${kind}"
+echo "agent job ran for ${minutes}m; transient=${transient}; runner lost=${runner_lost}; billing=${billing}; credits exceeded=${CREDITS_EXCEEDED:-false}; kind=${kind}"
