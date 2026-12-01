@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/sync-stages/action.yml. Profile digest: 58048f915baa. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/sync-stages/action.yml. Profile digest: 2f3aa67d1219. Update with software-factory update --force; consumer edits may be overwritten.
 name: Sync stages
 description: >
   Carry content that arrived on a later stage back down the chain, as a pull request per

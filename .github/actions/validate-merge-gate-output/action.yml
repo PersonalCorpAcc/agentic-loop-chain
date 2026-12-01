@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/validate-merge-gate-output/action.yml. Profile digest: 58048f915baa. Update with workflows update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/validate-merge-gate-output/action.yml. Profile digest: 2f3aa67d1219. Update with software-factory update --force; consumer edits may be overwritten.
 name: Validate merge-gate output
 description: Verify agent_output.json contains a usable merge-gate verdict before any state changes.
 inputs:

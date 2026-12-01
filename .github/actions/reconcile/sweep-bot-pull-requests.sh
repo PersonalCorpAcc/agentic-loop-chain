@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/reconcile/sweep-bot-pull-requests.sh. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/reconcile/sweep-bot-pull-requests.sh. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The reconcile belt's pull request sweep (moved out of the router's inline script, FR-174): for
 # every open, non-draft bot pull request on this repository, approve its CI runs that wait for
@@ -25,9 +25,11 @@ waiting="$(gh api "repos/$REPO/actions/runs?per_page=100" \
   --jq '.workflow_runs[] | select(.conclusion == "action_required" and .event == "pull_request" and .name == env.CI_WORKFLOW_NAME) | [.id, .head_branch] | @tsv' 2>/dev/null)" ||
   { echo "::warning::Could not list the runs waiting for approval; the next sweep will try again."; waiting=""; }
 
+# Oldest first (009 FR-015): the forge lists newest first, which let a fresh pull request jump the
+# queue on every sweep while an older one waited behind it for its gate.
 gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
-  jq -r --arg repo "$REPO" --arg app "$BOT_LOGIN" '
-    .[]
+  jq -s -r --arg repo "$REPO" --arg app "$BOT_LOGIN" '
+    add // [] | sort_by(.number) | .[]
     | select(
           (.user.login == "github-actions[bot]" or .user.login == "app/github-actions" or .user.login == $app)
           and .draft == false

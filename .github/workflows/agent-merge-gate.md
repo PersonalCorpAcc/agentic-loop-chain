@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-merge-gate.md. Profile digest: 58048f915baa. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -503,6 +503,8 @@ jobs:
             ${{ needs.protected_changes.outputs.owners != '' && format('Owners of these paths: {0}', needs.protected_changes.outputs.owners) || '' }}
 
             **Verdict:** review
+      # The reviewer sees the change working: the evidence template replays its verification
+      # plans before anyone opens it (009 FR-027). Installed only when the profile asks.
       - name: Ask the owners to review
         if: needs.subject.outputs.advise != 'true' && needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure' && needs.protected_changes.outputs.owner_hit == 'true' && needs.protected_changes.outputs.owners != ''
         env:
