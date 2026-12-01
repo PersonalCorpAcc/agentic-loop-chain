@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/decide-gate-actions.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/merge-gate/decide-gate-actions.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # What the merge gate's conclude job does with a verdict, decided in one place (FR-175).
 #
@@ -84,6 +84,10 @@ decide_gate_actions() {
   flag_review=false
   [ "$issue" = true ] && [ "$outcome" = review ] && flag_review=true
   release_review=$flag_review
+  # A promotion has no single issue to flag, so a review verdict on one was silent: chain #267 sat
+  # five days with every later promotion behind it. The pull request itself carries the label.
+  flag_promotion_review=false
+  [ "$promotion" = true ] && [ "$outcome" = review ] && flag_promotion_review=true
   # An approval, or a merge this base does not take unattended, moves nothing (FR-035).
   say_approved=false
   if [ "$outcome" = approve ] || { [ "$outcome" = merge ] && [ "$auto" != true ]; }; then
@@ -134,7 +138,7 @@ decide_gate_actions() {
 # Every output, in one order, for the step and for the table test.
 GATE_ACTIONS=(link_issue request_review release_for_apply_review hand_refused_review
   dismiss_gate_reviews refuse_closing_commits check_preconditions merge arm hand_failed_merge
-  explain_refused flag_refused release_remediated flag_review release_review say_approved
+  explain_refused flag_refused release_remediated flag_review release_review flag_promotion_review say_approved
   record_outcome record_reason record_detail)
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/actions/record-outcome/record-outcome.sh. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -58,6 +58,13 @@ readonly REASONS=(
   # The reconcile belt started recently or is waiting or running, so the router run that looked
   # left it alone (FR-138, FR-173).
   belt-recent
+  # The deploy watch (feature 008): a deployment failed, stalled, never started or does not
+  # answer, and a person has one issue for it; or the environment is healthy again.
+  deploy-failed
+  deploy-stalled
+  deploy-missing
+  deploy-unhealthy
+  deploy-recovered
   # Every stage carries the content of the ones after it, so there is nothing to carry back
   # down the chain (FR-079).
   stages-aligned
@@ -67,6 +74,12 @@ readonly REASONS=(
   fix-requested
   ci-recovered
   ci-break-failed
+  # A person's push to a stage branch left open agent pull requests conflicting, and the merged
+  # pull request it came from (or the commit) was told which; or that push was told already; or
+  # it conflicted nothing (T236).
+  churn-reported
+  churn-already-reported
+  no-churn
   # The forge refused a workflow dispatch this job asked for; the next run tries again (FR-173).
   dispatch-refused
   # The promotion route stopped on an error before it could say what it moved (FR-055, FR-058).

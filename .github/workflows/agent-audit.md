@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-audit.md. Profile digest: 17f1b2cbe614. Update with `workflows update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/cli@0.5.1. Source: loops/workflows/agent-audit.md. Profile digest: b490e8b83670. Update with `workflows update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   REPO_AUDIT_SKILL: repo-audit
@@ -26,9 +26,9 @@ description: |
 name: "Agent: Audit"
 
 # Shared: network policy only. This workflow owns its Safe Outputs and OpenCode configuration.
-# permissions, engine, model and runs-on cannot be shared , see shared/platform-defaults.md.
+# permissions, engine, model and runs-on cannot be shared , see shared/loop-defaults.md.
 imports:
-  - shared/platform-defaults.md
+  - shared/loop-defaults.md
   - shared/stack-node-pnpm.md
 on:
   workflow_call:
@@ -111,11 +111,11 @@ jobs:
         if: always()
         uses: ./.github/actions/record-outcome
         with:
-          outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
-          reason: ${{ job.status == 'success' && 'acted' || 'invalid-input' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: audit
           subject: '-'
-          detail: "${{ job.status == 'success' && 'The audit ran and its findings are on the audit issue.' || 'The audit conclusion did not finish; the step log says where it stopped.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'The audit ran and its findings are on the audit issue.' || 'The audit conclusion did not finish; the step log says where it stopped.' }}"
 
 # Each run's OpenTelemetry GenAI spans -- duration, tokens, model, outcome; never prompt or
 # response content -- go to the profile's OTLP endpoint (feature 007 X14, FR-074).
