@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -864,6 +864,15 @@ jobs:
       # A merge moves the change on: the stage it reached is recorded, and every label that
       # described it being in flight comes off. The label actions tolerate a label that is
       # not there, which `gh issue edit --add-label` does not.
+      #
+      # The stage labels accumulate: a change at `main` carries `merged-dev`, `merged-test` and
+      # `merged-main`, and nothing here removes an earlier one. They are the change's history,
+      # not a single "current stage" (decided 02/12/2026, 007 T169): the current stage is the
+      # highest one it carries. Removing the previous label would break three readers. The
+      # gate requires every issue a promotion into stage n carries to have stage n-1's label
+      # (FR-030), and a snapshot can carry an issue again after it moved on; the dashboard
+      # lists every stage label with the time it was added as the change's promotions, and
+      # tells the stage a change waits on by "this stage's label and not the next's".
       - name: Record the stage this change reached
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged == 'true'
         uses: ./.github/actions/forge/add-issue-labels

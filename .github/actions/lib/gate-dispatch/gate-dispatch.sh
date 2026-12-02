@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/gate-dispatch/gate-dispatch.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/gate-dispatch/gate-dispatch.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 # shellcheck shell=bash
 #
 # What the router's two merge-gate sweeps share (feature 007 WF-13, FR-036). The conflict
@@ -210,7 +210,8 @@ announce_stranded() {
   if gh api "repos/$REPO/issues/$pr/comments?per_page=100" --paginate --jq '.[].body' 2>/dev/null | marker_present gate-stranded; then
     return 0
   fi
-  gh issue edit "$pr" --repo "$REPO" --add-label "${REVIEW_LABEL:-review}" >/dev/null 2>&1 || true
+  gh issue edit "$pr" --repo "$REPO" --add-label "${REVIEW_LABEL:-review}" >/dev/null 2>&1 ||
+    echo "::warning::#${pr}: could not add ${REVIEW_LABEL:-review}."
   gh pr comment "$pr" --repo "$REPO" --body "<!-- gate-stranded -->
 The merge gate has spent its $attempts attempts on this pull request's current CI result without reaching a verdict, so it stops here and the pull request is a person's. A new push, or a new CI result, gives it a fresh budget." >/dev/null 2>&1 ||
     echo "::warning::PR #$pr: could not say it is stranded; the review label still marks it."
