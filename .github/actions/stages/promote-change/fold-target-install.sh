@@ -7,7 +7,7 @@
 # The loop is installed stage by stage, each as its own pull request. A promotion snapshot of the
 # stage below taken before the stage above was reinstalled carries the older install, both sides
 # have changed the same installed files, and the pull request conflicts on every compiled lock --
-# loopscope #382, 23/11/2026, where only a person could resolve it. A reinstall replaces the whole
+# a served repository's #382, 23/11/2026, where only a person could resolve it. A reinstall replaces the whole
 # set at once, so there is one right answer: the newer install, file for file. This makes a merge
 # commit whose parents are the snapshot and the target and whose tree is the snapshot's, with
 # every installed file the two disagree on taken from the side that installed last, and the
@@ -47,7 +47,7 @@ is_installed() {
   local ref
   for ref in HEAD "$target"; do
     # sed reads to the end: `head` closes the pipe early, and under pipefail a large file's
-    # `git show` then fails with SIGPIPE and the check says no (the router, on loopscope #382).
+    # `git show` then fails with SIGPIPE and the check says no (incident I-28).
     if git show "${ref}:$1" 2>/dev/null | sed -n '1,3p' | grep -q "Managed by "; then return 0; fi
   done
   return 1

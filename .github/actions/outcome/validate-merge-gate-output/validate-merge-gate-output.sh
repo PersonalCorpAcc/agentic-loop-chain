@@ -25,7 +25,7 @@ ci_conclusion="$3"
 has_conflicts="${4:-false}"
 # The pull request under assessment. An agent that addresses its verdict to the pull request
 # rather than the issue has still answered for the same subject, and throwing a valid `merge`
-# away over the number cost loopscope one of its six attempts (21/11/2026, PR #266, issue
+# away over the number cost a served repository one of its six attempts (21/11/2026, PR #266, issue
 # #264). The conclude job posts the comment where it belongs whatever number it carried.
 pr_number="${5:-$issue_number}"
 # `fix` or `review` (feature 007 X08, FR-024). Under review the gate never pushes: `changes` is

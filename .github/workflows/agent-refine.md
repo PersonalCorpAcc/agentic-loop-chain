@@ -316,8 +316,7 @@ jobs:
   # gh-aw makes every custom job depend on activation, so when activation itself fails --
   # a runtime import missing from the checkout, a secret it cannot read -- eligibility, reserve,
   # the agent and the incomplete job below all skip, and nothing removes the reservation the
-  # authorisation added: the issue sat as `bot-working` with no word on it (agentic-loop-evals #34,
-  # 23/11/2026, the first opencode run on gh-aw v1.3.1). A failed activation is a configuration
+  # authorisation added: the issue sat as `bot-working` with no word on it (incident I-60). A failed activation is a configuration
   # fault that a retry repeats, so the issue goes to a person with the run that says why.
   activation_failed:
     # `agent` among the needs, though it never runs when this does: gh-aw otherwise adds this job
@@ -409,7 +408,7 @@ jobs:
           permission-workflows: write
       # The daily AI-credit allowance and a provider outage pass on their own, so neither is a
       # person's: the issue keeps `refine`, and the hourly sweep retries it (FR-113). This job
-      # used to add `review` and promise a retry that nothing made (loopscope #265 and #268).
+      # used to add `review` and promise a retry that nothing made (incident I-61).
       - name: Classify the failure
         id: classify
         env:
@@ -501,7 +500,7 @@ permissions: read-all
 
 # After gh-aw has ingested the agent's output and before it is uploaded for the handlers: rename
 # temporary IDs gh-aw would reject and drop children a half-finished run already filed, so a
-# split cannot lose its children to one bad name or file them twice (FR-114, loopscope #265).
+# split cannot lose its children to one bad name or file them twice (FR-114, incident I-62).
 post-steps:
   - name: Normalise a split's safe outputs
     if: always()

@@ -6,7 +6,7 @@
 #
 # `open=true` for a linked pull request that is open, and for one that merged while the issue
 # is neither held nor rolled back: that change is travelling through the stages, and another
-# implement would build it twice (#184 duplicated the merged #183 on loopscope, 20/11/2026).
+# implement would build it twice (incident I-09).
 #
 # Environment: GH_TOKEN, REPO, ISSUE_NUMBER, LINKED_PR (the App's recorded linkage, may be
 # empty), HOLD_LABEL, ROLLBACK_LABEL, GITHUB_OUTPUT.

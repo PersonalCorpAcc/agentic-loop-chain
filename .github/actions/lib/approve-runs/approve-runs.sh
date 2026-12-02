@@ -19,7 +19,7 @@ waiting_runs() {
 }
 
 # Approve one run. Only a run id: on a 5xx gh can print the error body where the answer goes, and
-# approving "{" is a 404 that ended the job (chain canary, 21/11/2026). Returns non-zero, saying
+# approving "{" is a 404 that ended the job (incident I-10). Returns non-zero, saying
 # so, for a value that is not an id or a refused approval; the caller decides what that ends.
 approve_run() {
   local run_id="${1%$'\r'}"

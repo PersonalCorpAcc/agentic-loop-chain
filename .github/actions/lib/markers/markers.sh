@@ -6,7 +6,7 @@
 #
 # A marker counts only where the App writes one: on a line of its own, indented by at most three
 # spaces, outside a fenced code block. A marker quoted in prose or inside a fence is a description
-# of a marker, not one: loopscope PR #329 (for #318) said its regression test was "carrying
+# of a marker, not one: a served repository's PR #329 (for #318) said its regression test was "carrying
 # `<!-- implement-issue: 207 -->`", and the gate took #207 for the pull request's issue
 # (22/11/2026). That rule lived in one reader, resolve-pr-issue.sh, while three others read a
 # marker anywhere in a body, so a merged pull request quoting a blocker's marker marked the
