@@ -38,7 +38,9 @@ readonly CLOSE_ISSUE_ON="main"
 # Each clock is optional, because a profile may set any of them to `off` and the line then
 # disappears along with the router's schedule entry (FR-081). Every reader below asks whether
 # the constant exists before comparing, so a silenced route is one nothing can reach by a
-# schedule rather than one that fires at a minute this file does not recognise.
+# schedule rather than one that fires at a minute this file does not recognise. The audit's
+# clock is the audit route's, and goes with the router's schedule line when an install leaves
+# the route out; otherwise the route matrix finds a constant no schedule fires at (007 T220).
 readonly BELT_CRON="23 * * * *"
 # The fifth clock, and the only one a profile can switch off: a trunk repository has no
 # later stage to promote into, so the projector writes no value and this line disappears
