@@ -22,7 +22,7 @@ set -euo pipefail
 # A pull request keeps the base it was opened against. When the base branch's
 # history moves -- a back-merge, a realignment, anything that is not a fast-forward
 # of what it had -- `pulls/{n}/files` goes on answering from the old merge base,
-# for ever: on the canary on 18/09/2026 it reported 83 changed files where git said
+# for ever: on a served repository on 18/09/2026 it reported 83 changed files where git said
 # two, and neither a `synchronize` event nor twenty minutes shifted it. This rule
 # decides whether a person must look at a change, so reading a stale list means
 # handing over work nobody needed to do -- and, in the other direction, a rule that

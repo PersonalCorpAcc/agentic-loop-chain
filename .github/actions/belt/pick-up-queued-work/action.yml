@@ -22,7 +22,7 @@ runs:
       with:
         github-token: ${{ inputs.token }}
         script: |
-          // GitHub drops scheduled runs under load and gives no notice: on loopscope the hourly
+          // GitHub drops scheduled runs under load and gives no notice: on a served repository the hourly
           // belt last fired at 06:56 and the ten-minute one at 08:33 on 22/11/2026, and five
           // queued implement issues sat idle for an hour and a half. A run ending is an event
           // that always happens, so each terminal job starts the belt itself.

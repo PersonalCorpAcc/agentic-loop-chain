@@ -6,7 +6,7 @@
 #
 # A change request stays in force until the person who made it approves, re-reviews or
 # dismisses it, and the merge gate holds the pull request for a person while one stands. So
-# after a correct fix nothing moved and nobody was told: loopscope #329 (22/11/2026) waited from
+# after a correct fix nothing moved and nobody was told: a served repository's #329 (22/11/2026) waited from
 # 14:44 to 16:36 with the gate declining every run. The gate does not treat an old change
 # request as answered -- that decision is the reviewer's -- so the loop asks for it instead: it
 # re-requests each such person's review, which notifies them, and says so on the pull request.

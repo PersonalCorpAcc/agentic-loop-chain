@@ -9,9 +9,7 @@
 # dispatches, a marked comment asks the belt for a retry, a blocker closing releases a held
 # issue. When the thing that should have finished never ran -- GitHub dropped the label event,
 # the re-dispatch at the end of a failed run was lost, a run was cancelled -- the issue keeps its
-# route label with no run, no pull request and no marker, and sits there for ever (loopscope
-# #304, labelled 22/11/2026 10:35 and never started; #248, "this is being retried" on 21/11 and
-# never retried). This looks at state, not at events: an open issue that asks for the route and
+# route label with no run, no pull request and no marker, and sits there for ever (incident I-03). This looks at state, not at events: an open issue that asks for the route and
 # that nothing holds is started again.
 #
 # An issue is an orphan when, and only when:
@@ -75,7 +73,7 @@ fi
 
 # Number and time only: a body does not survive `@tsv`, which escapes its backslashes, so the
 # JSON-encoded body jq wrote no longer parsed, read as empty, and every blocker was missed
-# (FR-150; loopscope #454 restarted hourly while #453 was open, 24/11/2026). Bodies are read
+# (FR-150, incident I-04). Bodies are read
 # one at a time below, only for issues that get that far.
 issues="$(gh issue list --repo "$REPO" --label "$label" --state open --limit 100 --json number,labels,updatedAt \
   --jq ".[] | select([.labels[].name] | (index(\"${WORKING_LABEL}\") or index(\"${REVIEW_LABEL}\") or index(\"${HOLD_LABEL}\") or index(\"${PR_PENDING_LABEL}\")) | not) | [.number, .updatedAt] | @tsv")"

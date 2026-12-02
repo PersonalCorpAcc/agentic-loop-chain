@@ -5,7 +5,7 @@
 # promotion or back-propagation pull request, which is a snapshot and is not changed in place.
 # Opens one implement issue for the break, carrying what CI reported, so the fix lands in the
 # branch implement starts from like any other change (FR-153). Two changes that each passed on
-# their own and do not compile together is the usual cause (loopscope #453 and #454, 25/11/2026).
+# their own and do not compile together is the usual cause (incident I-06).
 #
 # Reads:
 #   REPO         owner/name

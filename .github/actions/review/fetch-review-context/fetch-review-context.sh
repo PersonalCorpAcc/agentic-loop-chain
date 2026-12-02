@@ -16,7 +16,7 @@ mkdir -p "$dir"
 # The change request made as a review body, as the subject job selected it (FR-118).
 printf '%s' "${THREADS:-[]}" | jq '[.[] | select(.kind == "review")]' > "$dir/change-requests.json"
 # gh 2.97 refuses to print a diff holding a terminal escape sequence, so a pull request that adds
-# one (a test stripping colour codes, loopscope #348) crashed this step. The file is read as
+# one (incident I-26) crashed this step. The file is read as
 # text, not shown on a terminal: pass the flag wherever this gh offers it (FR-119).
 diff_flags=()
 if gh pr diff --help 2>&1 | grep -q -- '--allow-escape-sequences'; then diff_flags=(--allow-escape-sequences); fi

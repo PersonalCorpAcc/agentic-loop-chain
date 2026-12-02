@@ -70,7 +70,7 @@ jobs:
       # First, so the issue can be resolved the one way the loop knows: the App's recorded
       # linkage. The pull request body carries no closing keyword by design (FR-030), so a
       # dispatched apply-review with no linked issue resolved none, the reserve job skipped,
-      # and the agent never ran -- silently (loopscope PR #158, 20/11/2026).
+      # and the agent never ran -- silently (incident I-48).
       - name: Check out the actions this job uses
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,7 +228,7 @@ jobs:
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
       # A standing change request holds the gate until its author looks again, and nothing
-      # told them to: loopscope #329 waited two hours after a correct fix (FR-121).
+      # told them to: a served repository's #329 waited two hours after a correct fix (FR-121).
       - name: Ask for a re-review
         if: needs.validate_output.outputs.outcome == 'implemented'
         continue-on-error: true
@@ -373,8 +373,7 @@ steps:
 safe-outputs:
   # Staged, as the merge gate is: the conclude job applies the push and the comment with the
   # App token. Unstaged, gh-aw applied them itself with the workflow token -- a push by
-  # github-actions[bot], whose CI run waits for an approval no event asks the router for (an hour
-  # on loopscope #383, 23/11/2026) -- and conclude then posted the same comment a second time.
+  # github-actions[bot], whose CI run waits for an approval no event asks the router for (incident I-49) -- and conclude then posted the same comment a second time.
   staged: true
   # A failed run is already a red run. An issue per failure buries the real backlog
   # under noise nobody closes.
@@ -399,7 +398,7 @@ safe-outputs:
     check-branch-protection: false
     # gh-aw diffs the push against the old pull request head, so merging the target branch in
     # to resolve a conflict reads as the agent editing every protected file the target has
-    # changed since: PR #319 (loopscope, 22/11/2026) was refused for README.md, package.json
+    # changed since: PR #319 (incident I-50) was refused for README.md, package.json
     # and pnpm-lock.yaml that were already on dev, and ended without an outcome. The rule that
     # matters is the merge gate's protected_changes job, which compares the pull request with
     # its base as it is now and hands any protected file to a person. As in the gate (FR-120).

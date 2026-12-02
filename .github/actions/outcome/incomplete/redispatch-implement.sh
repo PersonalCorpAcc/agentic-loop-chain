@@ -15,6 +15,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch
 sleep "${PAUSE_SECONDS:-30}"
 # `retry-of` names this run, which is still in progress while it dispatches: without it the
 # router's in-flight check saw this run as an implement already running for the issue and
-# dropped every retry as a duplicate (loopscope #164, 21/11/2026).
+# dropped every retry as a duplicate (incident I-18).
 DISPATCH_REF="$REF" dispatch_route implement "issue-number=$ISSUE_NUMBER" "attempts_so_far=$NEXT" "retry-of=$RUN_ID"
 echo "Re-dispatched implement for #$ISSUE_NUMBER as attempt $NEXT."

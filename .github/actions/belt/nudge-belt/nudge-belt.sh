@@ -5,8 +5,7 @@
 #
 # The belt is the loop's only level-triggered recovery: orphaned implement work, pull requests
 # with no gate, due retries, stale reservations. Its schedule asks for a run every hour, and
-# GitHub delivered about three a day (loopscope, 22-23/11/2026: the hourly and the ten-minute
-# crons alike), so in practice it ran only when a worker finished and started it. Every router
+# GitHub delivered about three a day (incident I-01), so in practice it ran only when a worker finished and started it. Every router
 # run is a chance to look: a label, a comment, a CI run finishing, a pull request opening. This
 # asks whether a belt has started recently, and starts one if not. It never starts a second:
 # one waiting or running is enough, and the belt's concurrency group holds the rest.
@@ -31,7 +30,7 @@ stale="${STALE_MINUTES:-30}"
 title="dispatch: belt"
 # A belt the schedule started is named for its cron, and counts the same as a dispatched one: the
 # first version counted dispatched belts only, so it started a second belt minutes after a
-# scheduled one (loopscope, 24/11/2026 00:56).
+# scheduled one (incident I-02).
 scheduled="schedule ${BELT_CRON:-}"
 [ -n "${BELT_CRON:-}" ] || scheduled="$title"
 
