@@ -2,6 +2,8 @@
 name: repo-verify
 description: Verify and repair current-branch changes using applicable fullstack engineer abilities, project checks, and dependency rules. Invoked by /repo-verify and the plan-run pipeline.
 license: MIT
+metadata:
+  command: "true"
 ---
 
 # Repo Verify

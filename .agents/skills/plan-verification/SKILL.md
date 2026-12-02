@@ -2,6 +2,8 @@
 name: plan-verification
 description: Write verification-plan.md beside the change, a journey through the new behaviour as a fenced YAML block that the loop's evidence job replays in a headless browser with no model, or a not-applicable stub. Never runs checks, starts the app or opens a browser. Invoked by the /plan-verification command.
 license: MIT
+metadata:
+  command: "true"
 ---
 
 # Plan Verification
