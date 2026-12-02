@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/open-pushed-change.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/open-pushed-change.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Work the agent pushed but no pull request carries (feature 009 FR-016). Implement pushes its
 # branch and asks for the pull request in one safe output; when the second half fails, the branch
@@ -71,7 +71,8 @@ while IFS=$'\t' read -r branch sha; do
 Pull request #${pr} carries this issue's change (opened by the loop for a run that pushed and never proposed it)." \
     bash "$here/../../tracking/record-change-linkage/record-change-linkage.sh" ||
     echo "::warning::#${issue}: the link to #${pr} could not be recorded; the pull request's body still names it."
-  [ -z "${PR_PENDING_LABEL:-}" ] || gh issue edit "$issue" --repo "$REPO" --add-label "$PR_PENDING_LABEL" >/dev/null 2>&1 || true
+  [ -z "${PR_PENDING_LABEL:-}" ] || gh issue edit "$issue" --repo "$REPO" --add-label "$PR_PENDING_LABEL" >/dev/null 2>&1 ||
+    echo "::warning::#${issue}: could not add ${PR_PENDING_LABEL}; #${pr} is open all the same."
   opened=$((opened + 1))
 done <<<"$branches"
 echo "open-pushed-change: ${opened} pull request(s) opened."

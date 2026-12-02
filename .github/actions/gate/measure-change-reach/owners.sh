@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/measure-change-reach/owners.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/measure-change-reach/owners.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Who owns the changed paths, by the repository's CODEOWNERS (feature 009 FR-004). Reads paths on
 # stdin, one per line; prints the owners of all of them once each, space separated.

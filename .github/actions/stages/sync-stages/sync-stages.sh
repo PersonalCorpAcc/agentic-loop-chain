@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/sync-stages/sync-stages.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/sync-stages/sync-stages.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Carry a change that arrived on a later stage back down the chain (FR-079).
 #
@@ -280,8 +280,15 @@ Nothing on \`${later}\` was touched, and nothing on \`${earlier}\` is removed by
   new_pr="$(gh pr create --repo "$REPO" --base "$earlier" --head "$sync_branch" \
     --title "${TITLE_PREFIX:-[bot] }sync ${later} to ${earlier}" --body "$body" |
     grep -oE '[0-9]+$' || true)"
+  # Not counted unless it opened (007 T182): grep's `|| true` above is also what a refused
+  # create looks like.
+  if [ -z "${new_pr:-}" ]; then
+    note "::warning::The pull request carrying ${later} into ${earlier} could not be opened from ${sync_branch}."
+    git switch --detach "refs/remotes/origin/${earlier}" >/dev/null 2>&1 || true
+    continue
+  fi
 
-  note "Opened pull request #${new_pr:-?} carrying ${later} into ${earlier}."
+  note "Opened pull request #${new_pr} carrying ${later} into ${earlier}."
 
   # Nobody waits for this. It repairs drift the loop itself caused by promoting, it adds no
   # work of its own, and its checks judge it like any other pull request -- so it is armed
