@@ -46,7 +46,7 @@ jq -r --arg marker "$marker" --arg prefix "$comment_prefix" --arg issue "$issue_
       .type == "create_issue");
 
   # A comment that names no issue goes to the triggering one, as an update that names none
-  # does: the first questions on the canary arrived with item_number null and were thrown away
+  # does: the first questions on a served repository arrived with item_number null and were thrown away
   # as no outcome, though the comment itself was posted (20/11/2026). No apostrophes in here:
   # this whole program is one single-quoted shell argument.
   def has_clarification:

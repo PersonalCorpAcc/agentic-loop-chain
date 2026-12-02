@@ -41,7 +41,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
 #
 # The run a retry comes from is still in progress while it dispatches -- its own incomplete
 # job is the dispatcher -- so it is not a duplicate. Counting it dropped every outage retry
-# (loopscope #164, 21/11/2026; FR-113).
+# (FR-113, incident I-27).
 for st in in_progress queued; do
   dupes=$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?status=$st&per_page=100" --jq "[.workflow_runs[]
       | select(.id < $GITHUB_RUN_ID and (.id | tostring) != \"${RETRY_OF:-}\")

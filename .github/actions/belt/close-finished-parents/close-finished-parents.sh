@@ -6,7 +6,7 @@
 # Refine splits a large issue into children and the children are built, merged and closed one by
 # one, but nothing closed the parent: GitHub does not close a parent when its last sub-issue
 # closes, and the closing paths (a pull request's closing keyword, stage-merge's carried issues)
-# only ever see the child. Loopscope carried four finished epics for days (#138, #139, #140, #159,
+# only ever see the child. A served repository carried four finished epics for days (#138, #139, #140, #159,
 # found 24/11/2026). This runs in the belt, so it is level-triggered: a parent is closed
 # whenever the belt finds it finished, whatever branching strategy closed the children.
 #

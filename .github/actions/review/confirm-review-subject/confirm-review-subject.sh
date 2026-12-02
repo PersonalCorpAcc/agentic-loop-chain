@@ -45,7 +45,7 @@ fi
 # fixes, so this is the only moment the set can be read (T245).
 #
 # A change request written as a review body, with no inline comment, opens no thread, and was
-# dropped as "no substantive unresolved feedback" (loopscope #319 and #329, 22/11/2026). So the
+# dropped as "no substantive unresolved feedback" (incident I-24). So the
 # latest one a person made on the current head joins the set as one item, keyed by the
 # review's own ID; a push moves the head and retires it, as a push outdates a thread (FR-118).
 #
@@ -82,7 +82,7 @@ threads=$(gh api graphql -f query='
                    kind: "review", author: .author.login, body}] else [] end)' | jq -c .)
 # gh's jq option takes an expression only: given the compact flag first, gh read the flag as
 # the filter and the filter as a second endpoint, and failed "accepts 1 arg(s), received 2" on
-# the first review anyone requested (loopscope PR #158, 20/11/2026).
+# the first review anyone requested (incident I-25).
 unresolved=$(printf '%s' "$threads" | jq 'length')
 
 # Measured and then acted on. Two events arrive for one review -- the submission and each of

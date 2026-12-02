@@ -6,7 +6,7 @@
 #
 # When the token step failed, the belt recorded `reason=invalid-input`, which sends the
 # reader to look at inputs; the cause was an App not installed on the repository, and every
-# scheduled run failed the same way for two days (canary, 16/09/2026). A job that mints a token
+# scheduled run failed the same way for two days (incident I-21). A job that mints a token
 # must answer `credential-refused` when that step failed, so its `reason:` names the step:
 # `steps.<id>.outcome == 'failure' && 'credential-refused'`. Only a token step that can stop the
 # job before its outcome step counts: one under `if: always()` stops nothing, and one after the

@@ -37,7 +37,7 @@ fi
 # `inference_access_error` outputs were both false for a 400 carrying `billing_error`.
 # A job log carries terminal colour codes, and a recent gh refuses to print such a response
 # without --allow-escape-sequences: every read failed with that, which read as "not archived
-# yet" and left no outcome at all (loopscope #293, 22/11/2026). An older gh has no such flag.
+# yet" and left no outcome at all (incident I-17). An older gh has no such flag.
 log_flags=()
 if gh api --help 2>&1 | grep -q -- '--allow-escape-sequences'; then log_flags=(--allow-escape-sequences); fi
 # The job finished seconds ago and its log is archived a little later, so an empty read is
@@ -54,7 +54,7 @@ tail -n "${TAIL_LINES:-200}" "$log" > "$log.tail"
 
 # A temporary answer from the provider's edge, not from the provider: a Cloudflare challenge
 # page ("Just a moment..."), an overloaded or 5xx status. The CLI can wrap it in its own words
-# -- loopscope #363, 22/11/2026: after fifteen minutes of good calls the claude CLI reported
+# -- a served repository's #363, 22/11/2026: after fifteen minutes of good calls the claude CLI reported
 # "Failed to authenticate. API Error: Just a moment..." with `authentication_failed`, which
 # the refusal signature matches -- so this is asked first, and only of the log's last lines,
 # where the run's ending is, rather than of tool output that quotes anything at all.
@@ -62,8 +62,15 @@ TRANSIENT='Just a moment\.\.\.|cf-chl|challenge-platform|overloaded_error|"api_e
 transient=false
 if grep -qE "$TRANSIENT" "$log.tail"; then transient=true; fi
 
+# What the run said, without what GitHub echoed about the step: a job log prints each step's env
+# indented under its timestamp, `REFUSAL_SIGNATURE: billing_error|credit balance is too low|...`
+# among it, so the whole log matched its own pattern and every failed agent job read as "the
+# provider refused" (Software Factory Manager #606, 02/12/2026: the agent never started, and the
+# issue went to a person as out of credit with a working key).
+grep -vE '^[^[:space:]]*Z[[:space:]]{2,}[A-Z][A-Z0-9_]*: ' "$log" | grep -v 'REFUSAL_SIGNATURE' > "$log.said" || true
+
 billing=false
-if [ "$transient" = false ] && [ -n "${REFUSAL_SIGNATURE:-}" ] && grep -qiE "${REFUSAL_SIGNATURE}" "$log"; then
+if [ "$transient" = false ] && [ -n "${REFUSAL_SIGNATURE:-}" ] && grep -qiE "${REFUSAL_SIGNATURE}" "$log.said"; then
   billing=true
 fi
 

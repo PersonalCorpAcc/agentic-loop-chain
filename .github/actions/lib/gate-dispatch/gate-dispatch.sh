@@ -76,7 +76,7 @@ ci_verdict() {
 # the remediation path and cannot merge on a stale conclusion. With no verdict anywhere the
 # gate goes in with none (`none`, `unknown`) to resolve the conflict, and the head commit's
 # date stands in for the CI time, so a verdict already given on this head is not repeated
-# (FR-108; loopscope #213, #214 and #231, 21/11/2026).
+# (FR-108, incident I-12).
 gate_ci() {
   local pr="$1" head_sha="$2" branch="$3" ci
   ci="$(ci_verdict "head_sha=$head_sha")"
@@ -220,8 +220,7 @@ dispatch_gate_if_due() {
 
   # Pull requests the gate will not assess leave no verdict and no attempt marker, so without
   # these two checks every sweep dispatched them again, for ever, each run holding the base's
-  # merge-belt lock while real gates queued behind it (FR-135; loopscope #2, #123, #124, #238
-  # and #348, chain #116, 23/11/2026).
+  # merge-belt lock while real gates queued behind it (FR-135, incident I-13).
   #
   # One that carries no issue: a sync or probe branch. A promotion is still dispatched, because
   # the gate hands a promotion it cannot assess to a person, which is a verdict.
@@ -250,8 +249,7 @@ dispatch_gate_if_due() {
   if [ -n "$verdict" ] && [ "$verdict" \> "$ci_finished" ]; then
     # Except a clean assessment left to a person under a policy that has since changed: once
     # the base merges unattended, that pull request merges itself if the gate looks again, and
-    # nothing else will make it look (FR-109; loopscope 20/11/2026, after autoMerge.targets
-    # gained main, open promotions assessed before it waited for a person indefinitely).
+    # nothing else will make it look (FR-109, incident I-14).
     word="$(latest_gate_verdict_word "$pr")"
     if [ "$word" = approve ] &&
       policy_merges_unattended "$(gh pr view "$pr" --repo "$REPO" --json baseRefName --jq '.baseRefName' 2>/dev/null || true)"; then
@@ -285,8 +283,7 @@ dispatch_gate_if_due() {
   echo "Dispatching the merge gate for PR #$pr (CI $ci_conclusion, run ${ci_run_id:-none}, attempt $((attempts + 1)) of $MERGE_GATE_ATTEMPTS)."
   # `ci-conclusion` is a choice input (success, failure, action_required): GitHub refuses any
   # other value with a 422. With no CI at all (FR-108) the input is left out, and the gate's
-  # subject step finds no check run and records `unknown` itself (FR-131; loopscope #409,
-  # 23/11/2026, where `unknown` was sent and both sweeps died on it).
+  # subject step finds no check run and records `unknown` itself (FR-131, incident I-15).
   local conclusion_input=()
   case "$ci_conclusion" in
     success | failure | action_required) conclusion_input=("ci-conclusion=$ci_conclusion") ;;

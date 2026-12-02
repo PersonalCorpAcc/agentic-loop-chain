@@ -9,7 +9,7 @@
 # else, so the stage below never has them. The next snapshot prepends its own entries to the
 # stage below's older copy of the file while the stage above has already prepended the last
 # promotion's: both sides changed the top of the same array, and every promotion after the
-# first conflicted on the changelog alone (loopscope #279, 22/11/2026).
+# first conflicted on the changelog alone (incident I-33).
 #
 # When the target has moved on from the snapshot in the changelog and in nothing else, this
 # makes a merge commit whose parents are the snapshot and the target, and whose tree is the
@@ -36,7 +36,7 @@ base="$(git merge-base HEAD "$TARGET_REF" 2>/dev/null || true)"
 # What the target changed since the two parted, and of that, what the snapshot does not already
 # have. A file both sides changed to the same content -- a reinstall landed on every stage as its
 # own commit, which is how the loop is installed -- is not a divergence. Counting it was why the
-# fold never fired on loopscope #307 (22/11/2026): thirteen installed files had changed on main,
+# fold never fired on a served repository #307 (22/11/2026): thirteen installed files had changed on main,
 # every one identical to the snapshot's, and the changelog alone differed.
 changed="$(git diff --name-only "$base" "$TARGET_REF")"
 [ -n "$changed" ] || exit 0
