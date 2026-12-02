@@ -8,13 +8,13 @@
 # RUN_ID (this run), PAUSE_SECONDS (default 30).
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 # The provider recovers in seconds, so pause before re-entering rather than dispatching back
 # into the same outage. The router's own classify and authorize jobs add more.
 sleep "${PAUSE_SECONDS:-30}"
 # `retry-of` names this run, which is still in progress while it dispatches: without it the
 # router's in-flight check saw this run as an implement already running for the issue and
 # dropped every retry as a duplicate (loopscope #164, 21/11/2026).
-gh workflow run work-router.yml --repo "$REPO" --ref "$REF" \
-  -f operation=implement -f issue-number="$ISSUE_NUMBER" -f attempts_so_far="$NEXT" \
-  -f retry-of="$RUN_ID"
+DISPATCH_REF="$REF" dispatch_route implement "issue-number=$ISSUE_NUMBER" "attempts_so_far=$NEXT" "retry-of=$RUN_ID"
 echo "Re-dispatched implement for #$ISSUE_NUMBER as attempt $NEXT."

@@ -1241,7 +1241,8 @@ fi
 if ! grep -qF 'contains("<!-- agent-merge-gate -->")) and (.body | contains("**Verdict:**"))' "$SWEEP_SH"; then
   BELT_OK=0; echo "FAIL: verdict detection must pair the gate marker with a Verdict line" >&2
 fi
-if ! grep -q 'inputs\[attempts_so_far\]' "$SWEEP_SH"; then
+# Through dispatch_route since P-07 (02/12/2026): an input is written <name>=<value>.
+if ! grep -qF '"attempts_so_far=$attempts"' "$SWEEP_SH"; then
   BELT_OK=0; echo "FAIL: the dispatch must forward attempts_so_far" >&2
 fi
 # A second gate for a pull request whose gate is already queued or running reads the same CI
@@ -1416,7 +1417,7 @@ for needle in 'RETRY_UNDER_MINUTES' 'ATTEMPT_MARKER' 'attempts_so_far' 'bash ./.
   }
 done
 # The re-dispatch itself is the script's (FR-086).
-grep -qF 'operation=implement' "${HERE}/../../outcome/incomplete/redispatch-implement.sh" 2>/dev/null || {
+grep -qF 'dispatch_route implement' "${HERE}/../../outcome/incomplete/redispatch-implement.sh" 2>/dev/null || {
   IMPLEMENT_RETRY_OK=0
   echo "FAIL: the implement retry no longer re-dispatches the implement operation" >&2
 }

@@ -15,6 +15,9 @@
 #   BASE_BRANCH  where implement starts from, and so where the fix lands
 #   WORK_LABEL   the label that starts implement (an App-token label event routes it)
 #   MAX_LOG      bytes of CI output to carry into the issue (default 6000)
+#   CI_RERUNS    how many times a run that failed for a transient reason is re-run before an
+#                issue is opened for it, counted by the run's own attempt (the profile's
+#                limits.ciReruns, as the merge gate counts a lost runner; default 1)
 # Writes outcome=, reason= and issue= to GITHUB_OUTPUT.
 set -euo pipefail
 
@@ -30,10 +33,10 @@ finish() {
 
 # The run itself, re-read: a dispatch is a claim, and the forge is the record.
 run="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" \
-  --jq '[.conclusion // "", .head_sha, .head_branch // "", .event, .html_url, (.workflow_id | tostring)] | join("\u001f")')"
+  --jq '[.conclusion // "", .head_sha, .head_branch // "", .event, .html_url, (.workflow_id | tostring), ((.run_attempt // 1) | tostring)] | join("\u001f")')"
 # A unit separator, not a tab: a tab is whitespace to `read`, so an empty conclusion (a run not yet
 # finished) was dropped and every field after it shifted one place.
-IFS=$'\x1f' read -r conclusion head_sha head_branch event url workflow_id <<<"$run"
+IFS=$'\x1f' read -r conclusion head_sha head_branch event url workflow_id run_attempt <<<"$run"
 case "$conclusion" in
   failure | timed_out) ;;
   *) finish no-action ci-recovered "" "Run ${RUN_ID} concluded '${conclusion}', not a failure; nothing to fix." ;;
@@ -76,6 +79,19 @@ excerpt="$(printf '%s\n' "$clean" | grep -F '##[error]' | sed 's/.*##\[error\]//
 [ -n "$excerpt" ] || excerpt="$(printf '%s\n' "$clean" | tail -n 40)"
 excerpt="$(printf '%s' "$excerpt" | head -c "${MAX_LOG:-6000}")"
 [ -n "$excerpt" ] || excerpt="(CI produced no log this job could read; see the run.)"
+
+# A failure the code did not cause: the forge's rate limit, a download that timed out, a registry
+# that answered 5xx. No change fixes it, and an issue sends an agent to look for one (Software
+# Factory Manager, 02/12/2026: a rate-limited compile opened an implement issue). Re-run the failed
+# jobs instead, a bounded number of times; a run that fails the same way again gets its issue.
+TRANSIENT='API rate limit exceeded|secondary rate limit|HTTP 429|429 Too Many Requests|failed to download import|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Could not resolve host|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out|TLS handshake timeout|socket hang up'
+if [ "${run_attempt:-1}" -le "${CI_RERUNS:-1}" ] && printf '%s\n' "$clean" | grep -Eiq "$TRANSIENT"; then
+  cause="$(printf '%s\n' "$clean" | grep -Eio "$TRANSIENT" | head -n 1)"
+  if gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs" >/dev/null 2>&1; then
+    finish acted ci-transient-rerun "" "Run ${RUN_ID} failed on '${cause}', which no change fixes; re-ran its failed jobs (attempt ${run_attempt:-1})."
+  fi
+  echo "::warning::Run ${RUN_ID} failed on '${cause}', but its re-run was refused; opening an issue instead."
+fi
 
 where="\`${BRANCH}\`"
 [ -z "${PR:-}" ] || where="pull request #${PR} into \`${BRANCH}\`"
