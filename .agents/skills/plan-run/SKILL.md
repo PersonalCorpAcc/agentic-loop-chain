@@ -14,12 +14,12 @@ Move forward only when a phase returns its required result. On a hard failure, f
 
 **Token efficiency rules:** Batch git operations within a phase (combine `git add <paths> && git commit` in one tool call). Do not run status checks between sequential operations in the same phase. Minimize model turns: if a phase requires 3 git commands, call them in one tool call, not 3.
 
-**Stage paths, never `git add -A` or `git add .`.** A working tree is shared: a person or another agent may have edits in it, and staging everything puts their work in your commit under your message. It is not hypothetical. A Teams tool and its tests were committed inside a commit named after a YAML input rename, and nothing in that message said so. Two things go wrong, and the second is worse: the history lies about what changed, and unreviewed or half-finished work reaches the default branch under a heading nobody would look twice at. Saving a model turn is not worth either.
+**Stage named files, never everything (`-A`, `--all`, `.`) and never a directory.** A working tree is shared: a person or another agent may have edits in it, and staging everything puts their work in your commit under your message. It is not hypothetical. A Teams tool and its tests were committed inside a commit named after a YAML input rename, and nothing in that message said so. Two things go wrong, and the second is worse: the history lies about what changed, and unreviewed or half-finished work reaches the default branch under a heading nobody would look twice at. Saving a model turn is not worth either.
 
 Input: `$ARGUMENTS`
 
-<!-- HARNESS-OPTIMISATION-MEMORY-START -->
-<!-- HARNESS-OPTIMISATION-MEMORY-END -->
+<!-- KIT-OPTIMISATION-MEMORY-START -->
+<!-- KIT-OPTIMISATION-MEMORY-END -->
 
 ## Guarantees
 
@@ -36,12 +36,11 @@ START_HEAD="$(git rev-parse HEAD)"
 ```
 
 - In unattended mode, the remaining text, or the readable file it names, is the input. Never fetch a work item in this mode.
-- Otherwise, for a work-item URL or issue key with a configured backlog platform, load `@userstory` and fetch the work item.
 - Otherwise, use the remaining text as the direct feature description.
 - Preserve title, description, work-item reference, and acceptance criteria as `{resolved_input}`.
 - Derive `{slug}` and classify scope as `focused`, `standard`, or `complex`.
 
-**Refined-issue detection:** After resolving input, check whether `{resolved_input}` already contains structured acceptance criteria (e.g. "## Acceptance criteria", "### Scenario:", Gherkin blocks), affected artifacts, and design decisions. If it does, set `{refined}` to `true` and skip Phases 2-3 (Explore and Propose). Go directly to Phase 4 (Apply). The issue content IS the proposal; create a minimal OpenSpec change (tasks.md only, `skip_specs: true` in `.openspec.yaml`) directly from the issue's acceptance criteria and affected artifacts.
+**Refined-issue detection:** After resolving input, check whether `{resolved_input}` already contains structured acceptance criteria (e.g. "## Acceptance criteria", "### Scenario:", Gherkin blocks), affected artifacts, and design decisions. If it does, set `{refined}` to `true` and skip Phase 2 (Explore). Phase 3 still runs: the issue content is the proposal, and `plan-propose` turns it into tasks that carry their worker annotations, which `plan-implement` needs to run them in waves.
 
 ## Phase 0b: Preconditions (unattended mode)
 
@@ -51,9 +50,9 @@ Check these before writing any file, and stop with the named reason when one fai
 command -v openspec >/dev/null || echo "missing-tool: openspec"
 git rev-parse HEAD >/dev/null || echo "state-inconsistent: HEAD does not resolve"
 if ! git config user.name >/dev/null || ! git config user.email >/dev/null; then
-  if [ -n "${HARNESS_GIT_IDENTITY:-}" ]; then
-    git config user.name "${HARNESS_GIT_IDENTITY%% <*}"
-    git config user.email "$(printf '%s' "$HARNESS_GIT_IDENTITY" | sed -n 's/.*<\(.*\)>.*/\1/p')"
+  if [ -n "${KIT_GIT_IDENTITY:-}" ]; then
+    git config user.name "${KIT_GIT_IDENTITY%% <*}"
+    git config user.email "$(printf '%s' "$KIT_GIT_IDENTITY" | sed -n 's/.*<\(.*\)>.*/\1/p')"
   else
     echo "identity-missing"
   fi
@@ -64,7 +63,7 @@ The identity, when set here, is repository-local: never pass `--global`. Before 
 
 ## Phase 1: Branch
 
-In interactive modes, follow the [branching procedure](branching.md) with `{slug}` and record `$START_BRANCH`, `$DEFAULT_BRANCH`, `$BRANCH`, and whether the goal stash exists. In unattended mode there is no branch step: the current HEAD is where everything happens, and `$BRANCH` is whatever `git branch --show-current` prints, possibly nothing.
+In interactive modes, follow the [branching procedure](branching.md) with `{slug}` and record `$START_BRANCH`, `$DEFAULT_BRANCH`, `$BRANCH`, and whether the goal stash exists. In unattended mode there is no branch step: the current HEAD is where everything happens, and `$BRANCH` is whatever `git symbolic-ref --short -q HEAD` prints, possibly nothing.
 
 ## Phase 2: Explore
 
@@ -76,14 +75,13 @@ Tick `explore` when `plan-explore` returns its findings handoff.
 
 ## Phase 3: Propose
 
-**Skip if `{refined}` is `true`.** Instead, create a minimal OpenSpec change directly: run `openspec new change "{change-id}"`, write `tasks.md` from the issue's acceptance criteria (one task per criterion or artifact group), create `.openspec.yaml` with `skip_specs: true` (the issue already has the spec content), and commit: `git add openspec/changes/{change-id}/ && git commit -m "propose: {title} ({change-id})"`.
+Load `plan-propose` in autonomous mode with `{resolved_input}`, `EXPLORATION_BRIEF`, and `scope_classification`. When `{refined}` is `true`, also pass `refined: true`: it takes the issue as the proposal instead of generating specs, and still annotates every task with its worker, `depends_on` and `touches`. Never write `tasks.md` here yourself: tasks without annotations have no worker to run them.
 
-Load `plan-propose` in autonomous mode with `{resolved_input}`, `EXPLORATION_BRIEF`, and `scope_classification`.
-
-Confirm its change directory and actionable `tasks.md` exist. In interactive modes, rename `$BRANCH` when the canonical change slug differs from `{slug}`; in unattended mode never rename anything. Then commit the proposal:
+Confirm its change directory and actionable `tasks.md` exist. In interactive modes, rename `$BRANCH` when the canonical change slug differs from `{slug}`; in unattended mode never rename anything. Then commit the proposal, staging each file the listing names (a directory would also stage another party's edits beneath it):
 
 ```bash
-git add openspec/changes/{change-id}/ && git commit -m "propose: {title} ({change-id})"
+git status --porcelain --untracked-files=all -- openspec/changes/{change-id}
+git add -- <each listed file> && git commit -m "propose: {title} ({change-id})"
 ```
 
 Tick `propose` when the proposal commit exists.
@@ -98,10 +96,11 @@ Require it to return every task complete and `VERIFIED`, then load `repo-verify`
 
 Require `verify` and no uncommitted change on any path this run wrote (other parties' modifications elsewhere in the tree do not count). Load `plan-archive` in autonomous mode with `{change-id}`. It owns archive verification and retry and archives in place on the current HEAD.
 
-Require `ARCHIVED_OK` and the archive path, then commit:
+Require `ARCHIVED_OK` and the archive path, then commit the paths the archive wrote, each file named on its own (never `openspec/changes` as a whole: another active change may hold uncommitted work there):
 
 ```bash
-git add openspec/changes/ && git commit -m "archive: {title} ({change-id})"
+git status --porcelain --untracked-files=all -- openspec/changes/{change-id} "{archive-path}" openspec/specs ARCHITECTURE.md DESIGN.md
+git add -- <each listed file> && git commit -m "archive: {title} ({change-id})"
 ```
 
 Tick `archive` when the archive commit exists.

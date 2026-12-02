@@ -35,7 +35,7 @@ Restore the stash and leave the branch available.
 
 ## PR mode
 
-Push the feature branch, then load `ops-ship` to create a PR into `$DEFAULT_BRANCH`. Supply title, change id, functional summary, delivered acceptance criteria, task count, verification result, archive path, and commits. Do not merge the PR.
+Push the feature branch, then open a pull request into `$DEFAULT_BRANCH` with the forge's command-line tool. Supply title, change id, functional summary, delivered acceptance criteria, task count, verification result, archive path, and commits. Do not merge the PR.
 
 Restore the stash.
 
