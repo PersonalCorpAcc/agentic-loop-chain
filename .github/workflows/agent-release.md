@@ -22,6 +22,7 @@ name: "Agent: Release"
 imports:
   - github/gh-aw/.github/workflows/shared/opencode.md@v1.3.1
   - shared/loop-defaults.md
+  - shared/runner-setup.md
   - shared/opencode-ci.md
   - shared/stack-node-pnpm.md
 
