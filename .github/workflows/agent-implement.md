@@ -507,6 +507,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     steps:
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -525,8 +526,18 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      # A setup fault, not the issue's: the issue keeps its label and is parked with a marker the
-      # sweep reads, and tried again every CONFIG_RETRY_HOURS. A failed activation costs no model
+      # A setup fault or GitHub's own hiccup (classify-activation.sh): an artefact upload that
+      # GitHub answered with an HTML page is an outage, retried in the short lane; anything else
+      # is a setup fault, not the issue's.
+      - name: Read why activation failed
+        id: why
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash ./.github/actions/outcome/incomplete/classify-activation.sh
+      # The issue keeps its label and is parked with a marker the sweep reads: a setup fault is
+      # tried again every CONFIG_RETRY_HOURS, an outage after the short retry window. A failed activation costs no model
       # run, so the retry is cheap, and the work restarts by itself once the setup is fixed. It
       # used to wait for a person to notice the fix had landed (009 FR-011).
       - name: Release the reservation
@@ -541,8 +552,8 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           body: |
-            <!-- agent-retry-pending: implement configuration -->
-            The implement run stopped before the agent started: the workflow's activation failed, which is a fault in how this repository's workflows are installed or configured, not in the issue. The run's activation job says what it could not do. The issue keeps `${{ env.IMPLEMENT_LABEL }}` and is tried again every ${{ env.CONFIG_RETRY_HOURS }} hours until the setup is fixed; the loop's digest lists it until then.
+            <!-- agent-retry-pending: implement ${{ steps.why.outputs.kind == 'outage' && 'outage' || 'configuration' }} -->
+            ${{ steps.why.outputs.kind == 'outage' && format('The implement run stopped before the agent started: the workflow''s activation failed on a passing fault in GitHub''s own services, not in this repository or the issue. The issue keeps `{0}` and is tried again shortly.', env.IMPLEMENT_LABEL) || format('The implement run stopped before the agent started: the workflow''s activation failed, which is a fault in how this repository''s workflows are installed or configured, not in the issue. The run''s activation job says what it could not do. The issue keeps `{0}` and is tried again every {1} hours until the setup is fixed; the loop''s digest lists it until then.', env.IMPLEMENT_LABEL, env.CONFIG_RETRY_HOURS) }}
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Record the outcome
         if: always()
