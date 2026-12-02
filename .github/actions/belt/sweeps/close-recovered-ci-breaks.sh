@@ -54,7 +54,9 @@ gh api "repos/${REPO}/issues?state=open&per_page=100" --paginate \
     # hour after dev and test were green).
     where="$head_branch"
     if ! green="$(newest_green "$head_branch" "$event")"; then
-      [ -n "$stage" ] && [ "$stage" != "$head_branch" ] && green="$(newest_green "$stage" push)" || continue
+      if [ -z "$stage" ] || [ "$stage" = "$head_branch" ] || ! green="$(newest_green "$stage" push)"; then
+        continue
+      fi
       where="$stage"
     fi
     IFS=$'\t' read -r latest_id latest_url <<<"$green"
