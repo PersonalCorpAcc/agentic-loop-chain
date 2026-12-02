@@ -11,7 +11,8 @@
 # one waiting or running is enough, and the belt's concurrency group holds the rest.
 #
 # Reads: REPO, GH_TOKEN, DEFAULT_BRANCH, BELT_CRON (the belt's schedule, empty when it is
-#        off), STALE_MINUTES (default 30); NOW (epoch seconds) for tests.
+#        off), STALE_MINUTES (default 30, contracts/loop-contract.json's beltRecentMinutes,
+#        which the heartbeat reads too); NOW (epoch seconds) for tests.
 # Writes outcome= and reason= to GITHUB_OUTPUT, for the job's outcome line (FR-173): it runs on
 # almost every router run, and wrote none, so a day's outcome lines undercounted the runs.
 set -euo pipefail
