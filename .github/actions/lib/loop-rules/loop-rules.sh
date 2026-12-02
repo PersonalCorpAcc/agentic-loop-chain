@@ -77,6 +77,16 @@ loop_change_heads() {
 
 # Does one of <heads> belong to implement work on <issue>? Branch names start with the projected
 # stem and the issue number (`agent/{issue}-{run}` gives `agent/` then `<n>-`).
+#
+# "Is there already a change for this issue?" has two answers on purpose (deep review P-08):
+#   - this one, a pre-filter (decision D4) for a sweep over many issues at once: one list read,
+#     any open or merged change counts, so the sweep does not start what may be a duplicate;
+#   - implement's own eligibility (find-existing-change.sh), the guarantee: the App's recorded
+#     linkage for the one issue, where a merged change no longer counts once the issue is held or
+#     rolled back, because then a new implement is wanted.
+# A sweep that skips here never starts the worker; a worker started any other way still asks the
+# guarantee. The router's duplicate check (find-duplicate-implement.sh) asks a third question,
+# whether a run is in flight, not whether a change exists.
 has_change_for() {
   local issue="$1" heads="$2"
   grep -qE "^${BRANCH_STEM:-agent/}${issue}[-/]" <<<"$heads"
