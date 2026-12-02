@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Move the changes that are ready one stage along the chain (FR-031).
 #
@@ -240,6 +240,42 @@ has_label() {
     jq -e --arg name "$name" 'index($name)' >/dev/null 2>&1
 }
 
+# Adds a label through the REST endpoint, which creates a label the repository does not have
+# yet; `gh issue edit --add-label` refuses one. The caller decides what a failure means, and
+# every caller reports it: before 02/12/2026 the hold write ended in `|| true`, so a missing
+# label meant no hold, and the conflict comment was posted again on every run (audit 01, T170).
+add_label() {
+  local issue="$1" name="$2"
+  [ -n "$name" ] || return 1
+  gh api --method POST "repos/${REPO}/issues/${issue}/labels" -f "labels[]=${name}" >/dev/null 2>&1
+}
+
+# Every pull request merged into a stage, as the forge lists them (newest created first), passed
+# through the jq <filter>. gh pages the list itself, a hundred at a time, up to the limit, so the
+# limit is a ceiling rather than a window: it is above the merges any one stage takes in its life,
+# and reaching it is said, never silent. Each reader once took the newest fifty, so a stage with
+# more than fifty merges since a change landed on it left that change out of view for good
+# (audit 01, T170).
+#
+# A forge that cannot be read fails the run. An empty answer here reads as "nothing has merged",
+# and the route would report a quiet stage it never looked at.
+MERGED_HISTORY_LIMIT="${MERGED_HISTORY_LIMIT:-10000}"
+merged_into() {
+  local base="$1" fields="$2" filter="$3" listed
+  if ! listed="$(gh pr list --repo "$REPO" --state merged --base "$base" \
+    --limit "$MERGED_HISTORY_LIMIT" --json "$fields" --jq '.')"; then
+    echo "::error::Could not list the pull requests merged into ${base}." >&2
+    return 1
+  fi
+  [ -n "$listed" ] || listed='[]'
+  if [ "$(jq 'length' <<<"$listed")" -ge "$MERGED_HISTORY_LIMIT" ]; then
+    echo "::warning::${base} has at least ${MERGED_HISTORY_LIMIT} merged pull requests, the most this route reads, so the oldest are out of view. Raise MERGED_HISTORY_LIMIT." >&2
+  fi
+  # Without carriage returns: a jq built for Windows ends its lines with one, and a sha with a
+  # carriage return on the end is a sha git does not have.
+  jq -r "$filter" <<<"$listed" | tr -d '\r'
+}
+
 # Every issue a set of commits belongs to, one per line, each once and in the order the
 # commits were made. The forge's commit-to-pull-requests lookup is what makes this work for
 # all three merge methods at once: a squashed change, a rebased one and a merge commit all
@@ -325,6 +361,7 @@ reinstall_only() {
 promote_by_snapshot() {
   local index previous next soak_seconds eligible_sha eligible_pr merged_epoch age
   local superseding superseded_sha
+  local listing promoted_before
   local pr merged_at oid had_merge snapshot_branch short carried blocked blockers issue entry issue_shas issue_sha
   local -a commits issues
 
@@ -373,6 +410,8 @@ promote_by_snapshot() {
     eligible_sha=""
     eligible_pr=""
     had_merge=0
+    listing="$(merged_into "$previous" number,mergedAt,mergeCommit \
+      'sort_by(.mergedAt) | reverse | .[] | [.number, .mergedAt, (.mergeCommit.oid // "")] | @tsv')"
     while IFS=$'\t' read -r pr merged_at oid; do
       [ -n "$oid" ] || continue
       had_merge=1
@@ -385,9 +424,7 @@ promote_by_snapshot() {
       eligible_sha="$oid"
       eligible_pr="$pr"
       break
-    done < <(gh pr list --repo "$REPO" --state merged --base "$previous" --limit 50 \
-      --json number,mergedAt,mergeCommit \
-      --jq 'sort_by(.mergedAt) | reverse | .[] | [.number, .mergedAt, (.mergeCommit.oid // "")] | @tsv')
+    done <<<"$listing"
 
     if [ -z "$eligible_sha" ]; then
       if [ "$had_merge" -eq 1 ]; then
@@ -459,8 +496,11 @@ promote_by_snapshot() {
     # a working copy: is there a merged promotion pull request into this stage whose marker
     # names this commit? That holds under all three merge methods, because it is a fact about
     # what the route did rather than about what the merge left behind.
-    if [ -n "$(gh pr list --repo "$REPO" --state merged --base "$next" --limit 50 --json number,body \
-      --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | marker_has(\"promotion-snapshot\"; \"${next}: ${eligible_sha}\"))][0].number // empty")" ]; then
+    # Read into a variable first: inside the test, a failed read would answer "not promoted"
+    # and open the same promotion again.
+    promoted_before="$(merged_into "$next" number,body \
+      "${MARKERS_JQ} [.[] | select((.body // \"\") | marker_has(\"promotion-snapshot\"; \"${next}: ${eligible_sha}\"))][0].number // empty")"
+    if [ -n "$promoted_before" ]; then
       note "${eligible_sha:0:8} has already been promoted into ${next}; the merge rewrote its commits, which is why they still read as ahead."
       skipped_because "already-present"
       continue
@@ -641,8 +681,14 @@ ${carried}
     new_pr="$(gh pr create --repo "$REPO" --base "$next" --head "$snapshot_branch" \
       --title "${TITLE_PREFIX:-[bot] }promote ${previous} to ${next}" --body "$body" |
       grep -oE '[0-9]+$' || true)"
+    # The `|| true` above is grep's: no number in the answer is what a refused create looks like,
+    # and it is said here rather than counted as a promotion (007 T182).
+    if [ -z "${new_pr:-}" ]; then
+      note "::warning::The promotion pull request into ${next} could not be opened from ${snapshot_branch}; nothing was promoted."
+      continue
+    fi
 
-    note "Opened promotion pull request #${new_pr:-?} into ${next}, carrying ${#issues[@]} issue(s)."
+    note "Opened promotion pull request #${new_pr} into ${next}, carrying ${#issues[@]} issue(s)."
 
     # The red one is closed only now that its replacement is open, and marked first: the
     # router holds every change a closed promotion carried, because closing one is a person
@@ -694,9 +740,42 @@ for index in "${!stages[@]}"; do
   fi
 
   # The changes that landed on the previous stage, oldest first: a promotion that jumps the
-  # queue puts a later change on a stage before the one it was built on (FR-033).
-  while IFS=$'\t' read -r pr merged_at; do
+  # queue puts a later change on a stage before the one it was built on (FR-033). Every one
+  # of them, however old: a change held for a month and then released is still waiting.
+  listing="$(merged_into "$previous" number,mergedAt,author,mergeCommit \
+    '[.[] | select(.author.is_bot)] | sort_by(.mergedAt) | .[] | [.number, .mergedAt, (.mergeCommit.oid // "")] | @tsv')"
+
+  # Reading every change means most of them have long since been carried, and asking the forge
+  # about each (its issue, three labels, its commits) would spend the hourly budget on history.
+  # So the content already on the next stage is read once, from git, and a change whose
+  # newest commit is there is passed over before anything is asked. A revert on the previous
+  # stage turns this off for the pair: such a change must still be labelled rollback below,
+  # which is what stops the stage after the next one taking it (FR-053).
+  git fetch --no-tags origin "${previous}:refs/remotes/origin/${previous}" "${next}:refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+  declare -A on_next=()
+  while IFS= read -r known; do
+    [ -z "$known" ] || on_next["$known"]=1
+  done < <(git log -p --no-merges "refs/remotes/origin/${next}" 2>/dev/null | git patch-id --stable 2>/dev/null | cut -d' ' -f1)
+  prefilter=true
+  if git log -n 200 --format=%B "refs/remotes/origin/${previous}" 2>/dev/null | grep -E 'This reverts commit [0-9a-f]{7,40}' >/dev/null; then
+    prefilter=false
+  fi
+  carried_before=0
+
+  while IFS=$'\t' read -r pr merged_at oid; do
     [ -n "$pr" ] || continue
+
+    if [ "$prefilter" = true ] && [ -n "$oid" ] && git cat-file -e "${oid}^{commit}" 2>/dev/null; then
+      tip="$oid"
+      # A merge commit's change ends at its second parent.
+      if git rev-parse --verify --quiet "${oid}^2" >/dev/null 2>&1; then tip="${oid}^2"; fi
+      tip_id="$(git show "$tip" 2>/dev/null | git patch-id --stable 2>/dev/null | cut -d' ' -f1)"
+      if [ -n "$tip_id" ] && [ -n "${on_next[$tip_id]:-}" ]; then
+        carried_before=$((carried_before + 1))
+        skipped_because "already-present"
+        continue
+      fi
+    fi
 
     issue="$(pr_issue "$pr")"
     if [ -z "$issue" ]; then
@@ -755,8 +834,11 @@ for index in "${!stages[@]}"; do
     # chain the work was cut from it and merged back into it, so its own commits are
     # reachable from the pull request and are not this change (FR-032). The next stage's is
     # excluded because a re-run must not duplicate what it already carried across.
+    # The next stage's side is the whole of its history, read once above: the changes are read
+    # from the whole of the previous stage's, and a window here shorter than that one would
+    # take an old change for a missing one and carry it again.
     mapfile -t present < <(
-      patch_ids_of "refs/remotes/origin/${next}" 500
+      [ "${#on_next[@]}" -eq 0 ] || printf '%s\n' "${!on_next[@]}"
       # ...unless the branch point is the first stage, where it is the stage a change is
       # promoted *from* and its commits are the change itself. Excluding it there would
       # filter out everything and no change would ever travel, which is why that shape used
@@ -805,8 +887,11 @@ for index in "${!stages[@]}"; do
       note "::warning::Issue #${issue} was reverted on ${previous} by ${reverted:0:8}; not promoting it to ${next}."
       # The comment is written once: the label it adds is checked before any of this on the
       # next run, so a rollback is announced rather than repeated every time the cron fires.
-      if gh issue edit "$issue" --repo "$REPO" --add-label "${ROLLBACK_LABEL:-}" >/dev/null 2>&1; then
-        gh issue comment "$issue" --repo "$REPO" --body "This change was reverted on \`${previous}\` by ${reverted:0:8}, so the promotion route has stopped carrying it and has marked it \`${ROLLBACK_LABEL}\`. Remove the label when the change is meant to travel again." >/dev/null 2>&1 || true
+      if add_label "$issue" "${ROLLBACK_LABEL:-}"; then
+        gh issue comment "$issue" --repo "$REPO" --body "This change was reverted on \`${previous}\` by ${reverted:0:8}, so the promotion route has stopped carrying it and has marked it \`${ROLLBACK_LABEL}\`. Remove the label when the change is meant to travel again." >/dev/null 2>&1 ||
+          note "::warning::Issue #${issue}: labelled ${ROLLBACK_LABEL}, but the comment saying why could not be written."
+      else
+        note "::warning::Issue #${issue}: could not add '${ROLLBACK_LABEL:-}', so nothing records the rollback and the next run will find it again."
       fi
       skipped_because "rollback"
       continue
@@ -861,16 +946,34 @@ for index in "${!stages[@]}"; do
       note "::warning::Issue #${issue}: ${conflict_sha:0:8} does not apply onto ${next}; handing it to a person."
 
       # `hold` before the comment: the label is what stops the next run trying again, and a
-      # comment without it would be a repeated apology every time the cron fires.
-      gh issue edit "$issue" --repo "$REPO" --add-label "${HOLD_LABEL:-}" >/dev/null 2>&1 || true
+      # comment without it would be a repeated apology every time the cron fires. So a hold
+      # that could not be written is said on the run, and the comment, which claims the
+      # label, is not written.
+      if ! add_label "$issue" "${HOLD_LABEL:-}"; then
+        note "::warning::Issue #${issue}: ${conflict_sha:0:8} does not apply onto ${next}, and '${HOLD_LABEL:-}' could not be added, so the next run will try this promotion again."
+        skipped_because "conflict-handed-off"
+        git switch --detach "refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+        continue
+      fi
       gh issue comment "$issue" --repo "$REPO" --body "Promotion to \`${next}\` stopped: \`${conflict_sha:0:8}\` (${conflict_subject:-no subject}) does not apply cleanly.
 
 Conflicting files: ${conflict_files:-not recorded}
 
 Nothing was pushed. \`${previous}\` and this change's own branch are exactly as they were, and the issue now carries \`${HOLD_LABEL:-hold}\`, which is what keeps the route from trying this again on the next run.
 
-Carrying it across is a person's job: no agent is asked to resolve a promotion conflict, because the only resolution one could push is a merge of the target branch, and under a replaying merge method that resolution is dropped and the conflict returns. Remove \`${HOLD_LABEL:-hold}\` when the change is ready to travel again."
+Carrying it across is a person's job: no agent is asked to resolve a promotion conflict, because the only resolution one could push is a merge of the target branch, and under a replaying merge method that resolution is dropped and the conflict returns. Remove \`${HOLD_LABEL:-hold}\` when the change is ready to travel again." >/dev/null ||
+        note "::warning::Issue #${issue}: held, but the comment naming the conflict could not be written."
       skipped_because "conflict-handed-off"
+      git switch --detach "refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+      continue
+    fi
+
+    # Every pick came up empty: the content is on the next stage under another form (carried by
+    # hand, resolved differently), so there is nothing to promote, and a pull request carrying
+    # only a changelog entry would be a promotion of nothing.
+    if [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/remotes/origin/${next}")" ]; then
+      note "Issue #${issue}: every commit applies empty onto ${next}; it is already there."
+      skipped_because "already-present"
       git switch --detach "refs/remotes/origin/${next}" >/dev/null 2>&1 || true
       continue
     fi
@@ -931,16 +1034,22 @@ This change was verified, tested and gated in #${pr} on its way into \`${previou
     new_pr="$(gh pr create --repo "$REPO" --base "$next" --head "$promotion_branch" \
       --title "${TITLE_PREFIX:-[bot] }promote #${issue} to ${next}" --body "$body" |
       grep -oE '[0-9]+$' || true)"
+    # Not counted unless it opened (007 T182). The changes behind this one still wait: carrying
+    # the next one instead would put it on the stage before the change it was built on.
+    if [ -z "${new_pr:-}" ]; then
+      note "::warning::Issue #${issue}: the promotion pull request into ${next} could not be opened from ${promotion_branch}; nothing was promoted."
+      break
+    fi
 
-    note "Issue #${issue}: opened promotion pull request #${new_pr:-?} into ${next}."
+    note "Issue #${issue}: opened promotion pull request #${new_pr} into ${next}."
     promoted=$((promoted + 1))
     reason="promoted"
     # This target is busy now, and the changes behind this one keep their order by waiting:
     # the next run finds this pull request open and leaves the stage alone until it lands.
     break
-  done < <(gh pr list --repo "$REPO" --state merged --base "$previous" --limit 50 \
-    --json number,mergedAt,author \
-    --jq '[.[] | select(.author.is_bot)] | sort_by(.mergedAt) | .[] | [.number, .mergedAt] | @tsv')
+  done <<<"$listing"
+  [ "$carried_before" -eq 0 ] || note "${carried_before} change(s) merged into ${previous} are already on ${next}."
+  unset on_next
 done
 
 report_and_exit

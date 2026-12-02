@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Work the agent finished and the framework could not publish (feature 009 FR-017). gh-aw keeps
 # the agent's change as a format-patch (`aw-*.patch`) in the run's agent artefact and applies it
@@ -53,7 +53,8 @@ if ! git am --3way --quiet "$patch"; then
 The implementing run finished its change, but it could not be published: \`${BRANCH_POINT}\` moved while it ran, and the change conflicts with what landed there. Nothing was pushed. The change is the \`aw-*.patch\` file in the run's agent artefact; apply it by hand, or add \`${IMPLEMENT_LABEL}\` again to implement the issue afresh.
 [View this workflow run](${RUN_URL})" >/dev/null 2>&1 || echo "::warning::#${ISSUE_NUMBER}: could not say why; the review label still hands it over."
   gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label "$REVIEW_LABEL" \
-    --remove-label "$WORKING_LABEL" --remove-label "$IMPLEMENT_LABEL" >/dev/null 2>&1 || true
+    --remove-label "$WORKING_LABEL" --remove-label "$IMPLEMENT_LABEL" >/dev/null 2>&1 ||
+    echo "::warning::#${ISSUE_NUMBER}: could not hand it to a person with ${REVIEW_LABEL}."
   finish conflict
 fi
 
@@ -75,5 +76,6 @@ REPO="$REPO" ISSUE_NUMBER="$ISSUE_NUMBER" MARKER_KEY=implement-pr \
 Pull request #${pr} carries this issue's change (recovered by the loop after its run could not publish it)." \
   bash "$here/../../tracking/record-change-linkage/record-change-linkage.sh" ||
   echo "::warning::#${ISSUE_NUMBER}: the link to #${pr} could not be recorded; the pull request's body still names it."
-gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label "$PR_PENDING_LABEL" --remove-label "$WORKING_LABEL" >/dev/null 2>&1 || true
+gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label "$PR_PENDING_LABEL" --remove-label "$WORKING_LABEL" >/dev/null 2>&1 ||
+  echo "::warning::#${ISSUE_NUMBER}: could not move it to ${PR_PENDING_LABEL}; #${pr} is open all the same."
 finish opened "$pr"

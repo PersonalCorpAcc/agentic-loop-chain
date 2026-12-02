@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   REPO_AUDIT_SKILL: repo-audit
@@ -57,6 +57,10 @@ runs-on: ubuntu-24.04
 runs-on-slim: ubuntu-24.04
 
 engine:
+  # No `concurrency:` here, deliberately (007 T172): the compiler's default, one group for the
+  # workflow, is the shape this worker wants. One audit runs at a time in a repository, which the
+  # router's `audit` group says too; the per-subject groups of implement and the others exist
+  # because those run once per issue or pull request, and this does not.
   id: opencode
   version: "2.0.26"
   env:
