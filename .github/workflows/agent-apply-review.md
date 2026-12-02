@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-apply-review.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-apply-review.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   # Printed by the prompt as the verification block. Consumers set their own commands.
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
@@ -75,12 +75,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/record-outcome
-            .github/actions/resolve-pr-issue
-            .github/actions/confirm-review-subject
+            .github/actions/outcome/record-outcome
+            .github/actions/tracking/resolve-pr-issue
+            .github/actions/review/confirm-review-subject
       - name: Resolve the issue this pull request belongs to
         id: resolve
-        uses: ./.github/actions/resolve-pr-issue
+        uses: ./.github/actions/tracking/resolve-pr-issue
         with:
           token: ${{ github.token }}
           pr-number: ${{ inputs.pr-number }}
@@ -94,10 +94,10 @@ jobs:
           LINKED_ISSUE: ${{ inputs.linked-issue }}
           RESOLVED_ISSUE: ${{ steps.resolve.outputs.issue }}
           GATE_REVIEW_MARKER: ${{ env.GATE_REVIEW_MARKER }}
-        run: bash ./.github/actions/confirm-review-subject/confirm-review-subject.sh
+        run: bash ./.github/actions/review/confirm-review-subject/confirm-review-subject.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.subject.outputs.found == 'true' && 'acted' || 'no-action' }}
           reason: ${{ steps.subject.outputs.found == 'true' && 'clear-to-proceed' || 'no-eligible-change' }}
@@ -131,13 +131,13 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Mark the linked issue as in progress
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Clear the human-needed flag
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -160,7 +160,7 @@ jobs:
         with:
           persist-credentials: false
       - id: output
-        uses: ./.github/actions/download-agent-output
+        uses: ./.github/actions/safe-outputs/download-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
       - name: Write the threads the run began with
@@ -175,7 +175,7 @@ jobs:
           printf '%s' "${THREADS:-[]}" > /tmp/review-threads.json
           jq -e 'type == "array"' /tmp/review-threads.json >/dev/null
       - id: validate
-        uses: ./.github/actions/validate-review-output
+        uses: ./.github/actions/outcome/validate-review-output
         with:
           output-file: ${{ steps.output.outputs.output-file }}
           pr-number: ${{ needs.subject.outputs.pr }}
@@ -213,16 +213,15 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           fetch-depth: 0
       - name: Apply agent output
-        uses: ./.github/actions/apply-agent-output
+        uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
           token: ${{ steps.app-token.outputs.token }}
           push-to-branch: 'true'
           pr-number: ${{ needs.subject.outputs.pr }}
-          apply-labels: 'false'
       - name: Release implemented review
         if: needs.validate_output.outputs.outcome == 'implemented'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -236,17 +235,17 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
           PR: ${{ needs.subject.outputs.pr }}
-        run: bash ./.github/actions/ask-for-re-review/ask-for-re-review.sh
+        run: bash ./.github/actions/review/ask-for-re-review/ask-for-re-review.sh
       - name: Flag review outcome
         if: needs.validate_output.outputs.outcome != 'implemented'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Release review outcome
         if: needs.validate_output.outputs.outcome != 'implemented'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -258,10 +257,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/record-outcome
+          sparse-checkout: .github/actions/outcome/record-outcome
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'handed-to-human' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'review-requested' }}
@@ -297,19 +296,19 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Release the issue
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Flag for human review
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Report missing review feedback outcome
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -352,7 +351,7 @@ permissions: read-all
 # whole conversation, not just the one that triggered it. Fetching all of it is deterministic.
 steps:
   - name: Load the issue context
-    uses: ./.github/actions/load-issue-context
+    uses: ./.github/actions/forge/load-issue-context
     with:
       token: ${{ github.token }}
       issue-number: ${{ needs.subject.outputs.issue }}
@@ -366,7 +365,7 @@ steps:
       REPO: ${{ github.repository }}
       PR: ${{ inputs.pr-number }}
       THREADS: ${{ needs.subject.outputs.threads }}
-    run: bash ./.github/actions/fetch-review-context/fetch-review-context.sh
+    run: bash ./.github/actions/review/fetch-review-context/fetch-review-context.sh
 
 # Each run's OpenTelemetry GenAI spans -- duration, tokens, model, outcome; never prompt or
 # response content -- go to the profile's OTLP endpoint (feature 007 X14, FR-074).
