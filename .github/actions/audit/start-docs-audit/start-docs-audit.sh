@@ -13,6 +13,8 @@
 #        NOW (epoch seconds) for tests.
 # Writes outcome= and reason= to GITHUB_OUTPUT for the job's outcome line. Never fails the run.
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 out="${GITHUB_OUTPUT:-/dev/null}"
 finish() {
@@ -43,8 +45,7 @@ if [ -n "$runs" ]; then
   finish no-action docs-audit-not-due "A documentation audit started at $(printf '%s\n' "$runs" | head -n 1), within ${every} days; not due."
 fi
 
-if gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-  -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=docs-audit" -f "inputs[trigger-kind]=scheduled" >/dev/null; then
+if dispatch_route docs-audit "trigger-kind=scheduled"; then
   finish acted dispatched "No documentation report or audit since ${since}; started the documentation audit."
 fi
 finish failed dispatch-refused "Could not start the documentation audit; the next belt will try again."

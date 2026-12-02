@@ -845,9 +845,9 @@ jobs:
       # dispatch this router makes.
       - name: Generate App token for the carry-down
         id: carry-token
-        uses: actions/create-github-app-token@df432ceedc7162793a195dd1713ff69aefc7379e # v2.0.6
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          app-id: ${{ secrets.BOT_APP_ID }}
+          client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Find the change this pull request carries
         id: change
@@ -1010,9 +1010,9 @@ jobs:
       - name: Generate App token for the carry-back
         if: steps.decide.outputs.carry == 'true'
         id: app-token
-        uses: actions/create-github-app-token@df432ceedc7162793a195dd1713ff69aefc7379e # v2.0.6
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          app-id: ${{ secrets.BOT_APP_ID }}
+          client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Check out the history the cherry-pick needs
         if: steps.decide.outputs.carry == 'true'
@@ -1068,9 +1068,9 @@ jobs:
           persist-credentials: false
       - name: Generate App token
         id: app-token
-        uses: actions/create-github-app-token@df432ceedc7162793a195dd1713ff69aefc7379e # v2.0.6
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          app-id: ${{ secrets.BOT_APP_ID }}
+          client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Dispatch Merge Gate for conflicting bot pull requests
         env:
@@ -1132,6 +1132,9 @@ jobs:
             .github/actions/lib/gate-dispatch
             .github/actions/tracking/resolve-pr-issue
             .github/actions/lib/markers
+            .github/actions/stages/base-churn
+            .github/actions/gate/gate-review
+            .github/actions/lib/router-dispatch
             .github/actions/outcome/record-outcome
       - name: Create bot token
         id: app-token
@@ -1178,6 +1181,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/actions/belt/nudge-belt
+            .github/actions/lib/router-dispatch
             .github/actions/outcome/record-outcome
       - name: Create bot token
         id: app-token
@@ -1244,9 +1248,9 @@ jobs:
           persist-credentials: false
       - name: Generate App token
         id: app-token
-        uses: actions/create-github-app-token@df432ceedc7162793a195dd1713ff69aefc7379e # v2.0.6
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
-          app-id: ${{ secrets.BOT_APP_ID }}
+          client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       # Runs only the default-branch workflow and never checks out pull-request code.
       # External users cannot impersonate github-actions[bot].
@@ -1323,6 +1327,11 @@ jobs:
           # environment for a person (feature 008). Installed only when the profile names one.
           # Dependabot's updates within the profile's scope, armed to merge once the forge's own checks
           # and rules allow (009 FR-021). Installed only when the profile turns it on.
+          # A CI break that ended without its issue's pull request -- a re-run passed, another change
+          # fixed it -- closes its issue, so no agent goes on fixing what is already fixed.
+          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" bash ./.github/actions/belt/sweeps/close-recovered-ci-breaks.sh ||
+            echo "::warning::The recovered CI-break sweep did not finish; the sweeps below still run."
+
           # A parent whose children are all closed is finished; nothing else closes it (FR-146).
           bash ./.github/actions/belt/close-finished-parents/close-finished-parents.sh ||
             echo "::warning::The finished-parent sweep did not finish; the merge-gate sweep below still runs."
@@ -1498,6 +1507,7 @@ jobs:
           BASE_BRANCH: "dev"
           WORK_LABEL: "implement"
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          CI_RERUNS: "2"
         run: bash ./.github/actions/ci/ci-break/open-ci-fix-issue.sh
       - name: Record the outcome
         if: always()
@@ -1507,7 +1517,7 @@ jobs:
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.open.outcome == 'failure' && 'ci-break-failed' || steps.open.outputs.reason || 'ci-recovered' }}
           route: ci-break
           subject: ${{ steps.open.outputs.issue && format('#{0}', steps.open.outputs.issue) || '-' }}
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.open.outcome == 'failure' && 'The CI-break route stopped on an error; the step log says where.' || steps.open.outputs.reason == 'fix-requested' && format('Opened #{0} to fix the CI break in run {1}.', steps.open.outputs.issue, needs.classify.outputs.ci-run-id) || steps.open.outputs.reason == 'duplicate-in-flight' && format('#{0} is already fixing a CI break.', steps.open.outputs.issue) || 'The run did not fail, or its branch is green again; nothing to fix.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.open.outcome == 'failure' && 'The CI-break route stopped on an error; the step log says where.' || steps.open.outputs.reason == 'fix-requested' && format('Opened #{0} to fix the CI break in run {1}.', steps.open.outputs.issue, needs.classify.outputs.ci-run-id) || steps.open.outputs.reason == 'duplicate-in-flight' && format('#{0} is already fixing a CI break.', steps.open.outputs.issue) || steps.open.outputs.reason == 'ci-transient-rerun' && format('Run {0} failed for a transient reason; its failed jobs were re-run.', needs.classify.outputs.ci-run-id) || 'The run did not fail, or its branch is green again; nothing to fix.' }}"
 
   audit-close:
     needs: classify
