@@ -108,7 +108,7 @@ crons:
   audit: off
   auditClose: off
   cleanupArtifacts: off
-  reconcileBotPrRuns: "23 * * * *"
+  belt: "23 * * * *"
   promote: "41 * * * *"
   syncStages: off
 

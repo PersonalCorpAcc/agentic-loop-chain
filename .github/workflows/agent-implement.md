@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -57,7 +57,7 @@ env:
   # `identity-missing` before it writes anything, and the run costs a runner and produces
   # nothing (004 FR-009, 004 research R1). `Name <email>`, carrying the same identity as
   # the GIT_AUTHOR_ values above, because one commit cannot have two authors.
-  HARNESS_GIT_IDENTITY: "personalcorpacc-agentic-loop[bot] <personalcorpacc-agentic-loop[bot]@users.noreply.github.com>"
+  KIT_GIT_IDENTITY: "personalcorpacc-agentic-loop[bot] <personalcorpacc-agentic-loop[bot]@users.noreply.github.com>"
   # The branch a pull request opens against, which under a chain is not the branch the
   # work was cut from. Projected, and a token so that a profile that cannot fill it fails
   # the install rather than shipping the word "main" to somebody else (FR-025).
@@ -125,7 +125,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ inputs.issue-number }}
           BASE_BRANCH: "dev"
-        run: bash ./.github/actions/check-implement-eligibility/check-eligibility.sh
+          FUTURE_LABEL: "future"
+        run: bash ./.github/actions/implement/check-implement-eligibility/check-eligibility.sh
 
       # Asked here, and not only in the router, because here is inside the concurrency
       # group. The router asks the moment an event arrives: two events for one issue both
@@ -147,7 +148,7 @@ jobs:
       - name: Read the linkage the App recorded
         id: linkage
         if: steps.check.outputs.eligible == 'true'
-        uses: ./.github/actions/resolve-change-linkage
+        uses: ./.github/actions/tracking/resolve-change-linkage
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -162,7 +163,7 @@ jobs:
           LINKED_PR: ${{ steps.linkage.outputs.pr }}
           HOLD_LABEL: ${{ env.HOLD_LABEL }}
           ROLLBACK_LABEL: ${{ env.ROLLBACK_LABEL }}
-        run: bash ./.github/actions/check-implement-eligibility/find-existing-change.sh
+        run: bash ./.github/actions/implement/check-implement-eligibility/find-existing-change.sh
 
   reserve:
     needs: [eligibility]
@@ -195,7 +196,7 @@ jobs:
       # GITHUB_TOKEN on purpose. A label applied by the app raises a labeled event, and the
       # classifier routes bot-working straight back into this same worker: the second run
       # queues behind this one and then executes, doing the work twice. Nothing needs to see
-      # this label event, because the worker is already running. authorize-bot-work.yml still
+      # this label event, because the worker is already running. the router's authorize-work job still
       # uses the app token, which is the event that starts a human-labelled issue.
       # Read before the agent starts, and compared after it finishes (FR-061). A head that
       # has this commit as an ancestor was recreated at the base by the framework and the
@@ -227,13 +228,13 @@ jobs:
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "Branch point ${BRANCH_POINT} is at ${sha:-<unknown>} before this run's agent starts."
       - name: Mark the selected issue as in progress
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Clear the human-needed flag
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -271,7 +272,7 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Remove bot-working label
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -282,7 +283,7 @@ jobs:
       # authoritative (FR-061).
       - name: Check the created pull request
         if: needs.safe_outputs.outputs.created_pr_number != ''
-        uses: ./.github/actions/verify-created-pull-request
+        uses: ./.github/actions/outcome/validate-created-pull-request
         with:
           token: ${{ steps.app-token.outputs.token }}
           pr-number: ${{ needs.safe_outputs.outputs.created_pr_number }}
@@ -290,7 +291,7 @@ jobs:
           branch-point-tip: ${{ needs.reserve.outputs.branch_point_tip }}
       - name: Hand the issue to a human when the pull request is wrong
         if: failure() && needs.safe_outputs.outputs.created_pr_number != ''
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -306,10 +307,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
-        run: bash ./.github/actions/check-pr-verification/check-pr-verification.sh
+        run: bash ./.github/actions/implement/check-pr-verification/check-pr-verification.sh
       - name: Verify PR closes the source issue
         if: needs.safe_outputs.outputs.created_pr_number != ''
-        uses: ./.github/actions/link-pr-to-issue
+        uses: ./.github/actions/tracking/link-pr-to-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
           pr-number: ${{ needs.safe_outputs.outputs.created_pr_number }}
@@ -334,7 +335,7 @@ jobs:
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
       - name: Record the pull request and branch on the issue
         if: needs.safe_outputs.outputs.created_pr_number != ''
-        uses: ./.github/actions/record-change-linkage
+        uses: ./.github/actions/tracking/record-change-linkage
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -346,7 +347,7 @@ jobs:
             <!-- implement-branch: ${{ steps.change-branch.outputs.branch }} -->
       - name: Mark issue as having a pull request pending
         if: needs.safe_outputs.outputs.created_pr_number != ''
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -366,7 +367,7 @@ jobs:
           # GitHub may create the pending CI run shortly after the PR appears.
           sleep 60
           gh workflow run work-router.yml --repo "$REPO" --ref "$REF" \
-            -f operation=reconcile-bot-pr-runs
+            -f operation=belt
       # The kit ends its report with one machine-readable line, and the agent repeats it at the
       # start of `report_incomplete`'s reason. That item is in the agent artefact, read here the
       # way refine's validate_output reads its own; the archived log is only the fallback, for an
@@ -376,7 +377,7 @@ jobs:
         id: agent-output
         if: needs.safe_outputs.outputs.created_pr_number == ''
         continue-on-error: true
-        uses: ./.github/actions/download-agent-output
+        uses: ./.github/actions/safe-outputs/download-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
       - name: Read the pipeline's outcome line
@@ -388,12 +389,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           OUTPUT_FILE: ${{ steps.agent-output.outputs.output-file }}
           ENVIRONMENT_STOP_PATTERN: ${{ env.ENVIRONMENT_STOP_PATTERN }}
-        run: bash ./.github/actions/read-implement-outcome/read-implement-outcome.sh
+        run: bash ./.github/actions/outcome/read-implement-outcome/read-implement-outcome.sh
       # The sandbox's network stopped it: an outage, counted against the attempts like any other,
       # and started again by the hourly sweep. The issue keeps its label (009 FR-010).
       - name: Say the network stop will be retried
         if: steps.pipeline.outputs.environment == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -403,7 +404,7 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Release the reservation until the retry
         if: steps.pipeline.outputs.environment == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -413,7 +414,7 @@ jobs:
       # left the issue labelled implement with nothing said, indefinitely (20/11/2026).
       - name: Say why no pull request was opened
         if: steps.pipeline.outputs.declined == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -426,21 +427,21 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Hand the declined issue to a person
         if: steps.pipeline.outputs.declined == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Take the declined issue out of the queue
         if: steps.pipeline.outputs.declined == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.IMPLEMENT_LABEL }}
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || steps.pipeline.outputs.environment == 'true' && 'egress-blocked' || 'no-eligible-change' }}
@@ -448,11 +449,11 @@ jobs:
           subject: ${{ format('#{0}', inputs.issue-number) }}
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
       # A run ending is an event GitHub always delivers; its schedules it does not (FR-116). So
-      # each terminal job starts the reconcile belt -- queued work, cleared blockers, retries --
+      # each terminal job starts the belt -- queued work, cleared blockers, retries --
       # instead of leaving that to a cron that may not fire for hours.
       - name: Pick up queued work
         if: always()
-        uses: ./.github/actions/pick-up-queued-work
+        uses: ./.github/actions/belt/pick-up-queued-work
         with:
           token: ${{ steps.app-token.outputs.token }}
           ref: ${{ github.event.repository.default_branch }}
@@ -479,10 +480,10 @@ jobs:
           BLOCKED_BY: ${{ needs.eligibility.outputs.blocked_by }}
           WORKING_LABEL: ${{ env.WORKING_LABEL }}
           IMPLEMENT_LABEL: ${{ env.IMPLEMENT_LABEL }}
-        run: bash ./.github/actions/check-implement-eligibility/hold-for-blockers.sh
+        run: bash ./.github/actions/implement/check-implement-eligibility/hold-for-blockers.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: no-action
           reason: blocked
@@ -529,13 +530,13 @@ jobs:
       # run, so the retry is cheap, and the work restarts by itself once the setup is fixed. It
       # used to wait for a person to notice the fix had landed (009 FR-011).
       - name: Release the reservation
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Say why, and that it will be tried again
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -545,7 +546,7 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'activation-failed' }}
@@ -597,7 +598,7 @@ jobs:
           name: ${{ needs.activation.outputs.artifact_prefix }}agent
           path: agent-artifact
       - name: Refuse a branch this loop may not write
-        uses: ./.github/actions/guard-branch-write
+        uses: ./.github/actions/lib/guard-branch-write
         with:
           branch: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
       - name: Apply the change onto the branch point as it is now
@@ -610,10 +611,10 @@ jobs:
           PATCH_DIR: agent-artifact
           BRANCH: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
           PUSHED_PREFIX: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/"
-        run: bash ./.github/actions/recover-stale-patch/recover-stale-patch.sh
+        run: bash ./.github/actions/implement/recover-stale-patch/recover-stale-patch.sh
       - name: Record the outcome
         if: always() && (steps.app-token.outcome == 'failure' || steps.recover.outputs.result != '' && steps.recover.outputs.result != 'none')
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'handed-to-human' || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'conflict-handed-off' || 'already-present' }}
@@ -665,7 +666,7 @@ jobs:
           UNDER_MINUTES: ${{ env.RETRY_UNDER_MINUTES }}
           REFUSAL_SIGNATURE: ${{ env.REFUSAL_SIGNATURE }}
           CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded || 'false' }}
-        run: bash ./.github/actions/retry-pending/classify-incomplete.sh
+        run: bash ./.github/actions/outcome/incomplete/classify-incomplete.sh
       # An outage is retried at once, up to the park attempt; so is a run of any length that
       # ended on the provider's temporary answer, which the classifier reports as an outage
       # (loopscope #363: fifteen minutes in, a challenge page was flagged for a person). The daily AI-credit allowance is
@@ -679,12 +680,12 @@ jobs:
           MINUTES: ${{ steps.classify.outputs.minutes }}
           ATTEMPTS: ${{ inputs.attempts_so_far || '0' }}
           PARK_AT: ${{ env.PARK_AT_ATTEMPT }}
-        run: bash ./.github/actions/retry-pending/decide-implement-retry.sh
+        run: bash ./.github/actions/outcome/incomplete/decide-implement-retry.sh
       # The attempt is recorded before any label moves, so a failure in the steps below leaves a
       # run that can be counted rather than an issue released with nothing to show for it.
       - name: Report the failed attempt
         if: steps.decide.outputs.retry == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -698,7 +699,7 @@ jobs:
       # not held by a run nobody is going to make (T251).
       - name: Say that the model credential has no credit
         if: steps.decide.outputs.billing == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -709,14 +710,14 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Release the reservation after a billing failure
         if: steps.decide.outputs.billing == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Release the reservation for the retry
         if: steps.decide.outputs.retry == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -734,19 +735,19 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue-number }}
           NEXT: ${{ steps.decide.outputs.next }}
           RUN_ID: ${{ github.run_id }}
-        run: bash ./.github/actions/retry-pending/redispatch-implement.sh
+        run: bash ./.github/actions/outcome/incomplete/redispatch-implement.sh
       # The daily allowance: the issue keeps `implement`, only the reservation comes off, and the
       # hourly sweep starts it again once it has waited the retry window (FR-113).
       - name: Release the reservation until the allowance resets
         if: steps.decide.outputs.deferred == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Say the run will be retried
         if: steps.decide.outputs.deferred == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -756,7 +757,7 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Release the selected issue
         if: steps.decide.outputs.retry != 'true' && steps.decide.outputs.deferred != 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -765,14 +766,14 @@ jobs:
             implement
       - name: Flag for human review
         if: steps.decide.outputs.retry != 'true' && steps.decide.outputs.deferred != 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Report missing implementation outcome
         if: steps.decide.outputs.retry != 'true' && steps.decide.outputs.deferred != 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -782,11 +783,11 @@ jobs:
             ${{ needs.activation.outputs.daily_ai_credits_exceeded == 'true' && format('The agent did not start: this repository has used its daily AI-credit allowance ({0} of {1}; the `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS` repository variable sets it). Work resumes once the day''s usage is back under it; raise the variable to allow more.', needs.activation.outputs.daily_ai_credits_total, needs.activation.outputs.daily_ai_credits_threshold) || '' }}
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       # A run ending is an event GitHub always delivers; its schedules it does not (FR-116). So
-      # each terminal job starts the reconcile belt -- queued work, cleared blockers, retries --
+      # each terminal job starts the belt -- queued work, cleared blockers, retries --
       # instead of leaving that to a cron that may not fire for hours.
       - name: Pick up queued work
         if: always()
-        uses: ./.github/actions/pick-up-queued-work
+        uses: ./.github/actions/belt/pick-up-queued-work
         with:
           token: ${{ steps.app-token.outputs.token }}
           ref: ${{ github.event.repository.default_branch }}
@@ -828,7 +829,7 @@ checkout:
 
 steps:
   - name: Load implementation context
-    uses: ./.github/actions/load-issue-context
+    uses: ./.github/actions/forge/load-issue-context
     with:
       token: ${{ github.token }}
       issue-number: ${{ inputs.issue-number }}

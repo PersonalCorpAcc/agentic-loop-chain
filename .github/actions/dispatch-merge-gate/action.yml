@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/dispatch-merge-gate/action.yml. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/dispatch-merge-gate/action.yml. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: Dispatch merge gate
 description: >-
   Hand a bot pull request's CI verdict to the merge gate from inside CI. A bot pull request is
@@ -6,7 +6,7 @@ description: >-
   follow, so the router's CI-completion route never sees them. workflow_dispatch is one of the
   two events GITHUB_TOKEN may raise, so no App token is needed, and the router treats a dispatch
   as trusted. Human pull requests are left to the workflow_run route, which does fire for them.
-  The reconcile belt remains the hourly fallback.
+  The belt remains the hourly fallback.
 inputs:
   results:
     description: >-
@@ -72,4 +72,4 @@ runs:
           fi
           [ "$attempt" -eq 3 ] || sleep $((attempt * 10))
         done
-        echo "::warning::Could not dispatch the merge gate for PR #$PR_NUMBER after three tries; the reconcile belt will."
+        echo "::warning::Could not dispatch the merge gate for PR #$PR_NUMBER after three tries; the belt will."

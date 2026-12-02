@@ -1,0 +1,9 @@
+node_modules
+kit-run.json
+kit.user.json
+source-roots.json
+.tmp/
+tmp/
+*-engineer.*.md
+agents/build.md
+agents/plan.md

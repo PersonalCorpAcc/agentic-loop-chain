@@ -1,0 +1,54 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/loop-digest/action.yml. Profile digest: 666d8028b8eb. Update with software-factory update --force; consumer edits may be overwritten.
+name: Loop digest
+description: >
+  Rewrite the one App-authored digest issue, marked loop-digest, from the markers and labels the
+  loop already writes, once it is a day old by its own timestamp; name new entries in one comment
+  to the notify logins; state the 14-day autonomy figure (feature 009 FR-022, FR-023). It reads
+  only, and dry-run turns every write into a log line.
+inputs:
+  github-token:
+    description: The App token. Every write is App-authored.
+    required: true
+  bot-login:
+    description: The App's login, as actor checks see it.
+    required: true
+  review-label:
+    description: The label that hands an issue or pull request to a person.
+    required: false
+    default: review
+  hold-label:
+    description: The label a person stops work with.
+    required: false
+    default: hold
+  stale-audit-label:
+    description: The label on an audit report nobody actioned (FR-020).
+    required: false
+    default: stale-audit
+  title:
+    description: The digest issue's title.
+    required: false
+    default: Loop digest
+  notify:
+    description: Logins mentioned when the digest gains entries, comma-separated.
+    required: false
+    default: ''
+  dry-run:
+    description: true to read and log what would be written, and write nothing.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Rewrite the digest if it is a day old
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        REVIEW_LABEL: ${{ inputs.review-label }}
+        HOLD_LABEL: ${{ inputs.hold-label }}
+        STALE_AUDIT_LABEL: ${{ inputs.stale-audit-label }}
+        DIGEST_TITLE: ${{ inputs.title }}
+        DIGEST_NOTIFY: ${{ inputs.notify }}
+        DIGEST_DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "${GITHUB_ACTION_PATH}/loop-digest.sh"

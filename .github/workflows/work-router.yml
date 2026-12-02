@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -82,7 +82,7 @@ on:
 
   # CI completion on a pull request. The classifier admits only conclusion == failure with an
   # attached pull request; a green run reaches the gate through the consumer CI's
-  # dispatch-merge-gate job and the reconcile belt, so routing success here would double-fire
+  # dispatch-merge-gate job and the belt, so routing success here would double-fire
   # the gate on every passing PR. The one exception is shadow mode (`gate.shadowHumanPullRequests`,
   # feature 007 X11): a green run then reaches the gate with `human-only`, and only a person's
   # pull request is assessed, advise-only.
@@ -92,7 +92,7 @@ on:
   # follow have the bot as their actor, and no workflow_run arrives for any of them (four
   # human-actor runs produced four router runs; three bot-actor runs produced none). For bot
   # pull requests the consumer CI's dispatch-merge-gate job (templates/ci) and the hourly
-  # reconcile-bot-pr-runs belt are the paths. Security: workflow_run runs from the default
+  # belt belt are the paths. Security: workflow_run runs from the default
   # branch with secrets, but the gate's subject job rejects any PR that is not open and
   # bot-authored, so a fork PR's failing CI cannot start privileged work. In shadow mode it
   # takes a person's pull request advise-only, refuses a fork's, and writes one comment.
@@ -103,7 +103,7 @@ on:
     workflows: ["CI"]
     types: [completed]
 
-  # Cron to route mapping lives in .github/actions/classify-route/classify-route.sh.
+  # Cron to route mapping lives in .github/actions/router/classify-route/classify-route.sh.
   schedule:
     # Every consumer installs this same file, and the agent fleet is one shared, two-VM scale
     # set, so two repositories left on the same minute audit at the same minute. The slot is
@@ -139,7 +139,7 @@ on:
           - cleanup-artifacts
           - promote
           - sync-stages
-          - reconcile-bot-pr-runs
+          - belt
           - validate
           - release
           # CI's own report of a break no agent's pull request will fix (FR-153).
@@ -210,6 +210,129 @@ permissions:
   contents: read
 
 jobs:
+  # A person's work label: the bot claims the issue with the working label, so the bot is the
+  # actor of every agentic run (gh-aw's pre_activation refuses a human's own label event for a
+  # bot run). These two jobs were authorize-bot-work.yml, a second workflow on this router's own
+  # trigger, until 01/12/2026 (deep review R3): one workflow owns every trigger.
+  # A work label on a closed issue starts nothing: the router does not work on closed issues.
+  # Authorising it anyway left the working label on loopscope #162 for four hours with nothing
+  # running (21/11/2026). Say so instead, once, to the person who labelled it. The plain
+  # workflow token raises no event, so the comment cannot start a run of its own.
+  closed-work-label:
+    if: >
+      github.event_name == 'issues' && github.event.action == 'labeled' &&
+      (github.event.label.name == 'implement' ||
+       github.event.label.name == 'refine') &&
+      github.event.issue.state == 'closed' &&
+      !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # First: the outcome step below is a local action (FR-058, every router job records one).
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Say that a closed issue starts nothing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LABEL: ${{ github.event.label.name }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "@${ACTOR} this issue is closed, so the \`${LABEL}\` label starts nothing. Reopen the issue, then add the label again."
+          echo "::notice::#$ISSUE_NUMBER is closed; ${LABEL} starts nothing until it is reopened."
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/outcome/record-outcome
+        with:
+          outcome: no-action
+          reason: issue-closed
+          subject: "#${{ github.event.issue.number }}"
+          detail: "#${{ github.event.issue.number }} is closed, so the ${{ github.event.label.name }} label starts nothing; its author was told."
+
+  authorize-work:
+    # Only trigger for work labels from HUMANS (not bots),
+    # and only if neither another bot run nor human review currently owns the issue.
+    if: >
+      github.event_name == 'issues' && github.event.action == 'labeled' &&
+      (github.event.label.name == 'implement' ||
+       github.event.label.name == 'refine') &&
+      !contains(github.event.issue.labels.*.name, 'bot-working') &&
+      !contains(github.event.issue.labels.*.name, 'review') &&
+      !endsWith(github.actor, '[bot]') &&
+      github.event.issue.state == 'open'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: authorize-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check actor permission
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" \
+            --jq '.permission' 2>/dev/null || echo "none")
+          
+          case "$permission" in
+            admin | maintain | write)
+              echo "authorized=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::$ACTOR has $permission permission - authorized"
+              ;;
+            *)
+              echo "authorized=false" >> "$GITHUB_OUTPUT"
+              echo "::warning::$ACTOR has '$permission' permission - not authorized"
+              ;;
+          esac
+
+      # Unconditional: the outcome step below is a local action.
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate App token
+        if: steps.check.outputs.authorized == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+
+      - name: Bot adds the working label
+        if: steps.check.outputs.authorized == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          set -euo pipefail
+          
+          echo "Adding the bot-working label to issue #$ISSUE_NUMBER (triggered by $LABEL)"
+          gh issue edit "$ISSUE_NUMBER" --add-label "bot-working"
+          
+          echo "::notice::the bot-working label added - bot will now own the $LABEL workflow"
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/outcome/record-outcome
+        with:
+          outcome: ${{ steps.check.outputs.authorized == 'true' && steps.app-token.outcome != 'failure' && 'acted' || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.check.outputs.authorized == 'true' && 'clear-to-proceed' || 'not-authorised' }}
+          subject: "#${{ github.event.issue.number }}"
+          detail: "${{ steps.check.outputs.authorized == 'true' && format('{0} may start work on this repository; the bot claimed the issue.', github.actor) || format('{0} may not start work on this repository, so the issue was not claimed.', github.actor) }}"
+
   # Runs GitHub-hosted on purpose: its job is to say, in red, that the profile's own runners
   # are not there, which a job queued on those runners can never do. A tier whose labels are
   # all GitHub-hosted names has nothing to check. Organisation runners shared to this
@@ -239,12 +362,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/runner-preflight
-            .github/actions/record-outcome
+            .github/actions/router/runner-preflight
+            .github/actions/outcome/record-outcome
       - name: Assert an online runner per tier
         # Writes its outcome line through record-outcome, so runner-offline is an annotation
         # like every other outcome: runner-offline, runner-unverifiable or runners-online (FR-173).
-        run: bash ./.github/actions/runner-preflight/runner-preflight.sh
+        run: bash ./.github/actions/router/runner-preflight/runner-preflight.sh
 
   # Public repositories must check repository permission before an event can start a model.
   authorize:
@@ -261,8 +384,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/authorize-actor
-            .github/actions/record-outcome
+            .github/actions/router/authorize-actor
+            .github/actions/outcome/record-outcome
       - name: Check the actor can start an agent
         id: check
         env:
@@ -270,10 +393,10 @@ jobs:
           ACTOR: ${{ github.actor }}
           EVENT: ${{ github.event_name }}
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
-        run: bash ./.github/actions/authorize-actor/authorize-actor.sh
+        run: bash ./.github/actions/router/authorize-actor/authorize-actor.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.check.outputs.trusted == 'true' && 'acted' || 'no-action' }}
           reason: ${{ steps.check.outputs.trusted == 'true' && 'clear-to-proceed' || 'not-authorised' }}
@@ -313,7 +436,7 @@ jobs:
           persist-credentials: false
       - name: Classify event into a single route
         id: route
-        uses: ./.github/actions/classify-route
+        uses: ./.github/actions/router/classify-route
         with:
           token: ${{ github.token }}
       # Which implement lane this issue queues in: `branching.concurrentImplements` lanes, the
@@ -330,7 +453,7 @@ jobs:
       # that went nowhere and an event nothing was listening for look identical otherwise.
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.route.outputs.route == 'none' && 'no-action' || 'acted' }}
           reason: ${{ steps.route.outputs.route == 'none' && 'no-route' || 'dispatched' }}
@@ -379,7 +502,7 @@ jobs:
           persist-credentials: false
       - name: Read the linkage the App recorded
         id: linkage
-        uses: ./.github/actions/resolve-change-linkage
+        uses: ./.github/actions/tracking/resolve-change-linkage
         with:
           token: ${{ github.token }}
           issue-number: ${{ needs.classify.outputs.issue-number }}
@@ -395,10 +518,10 @@ jobs:
           # incomplete job is the dispatcher -- so it is not a duplicate. Counting it dropped
           # every outage retry (loopscope #164, 21/11/2026; FR-113).
           RETRY_OF: ${{ inputs.retry-of || '' }}
-        run: bash ./.github/actions/find-duplicate-implement/find-duplicate-implement.sh
+        run: bash ./.github/actions/router/check-implement-pr/find-duplicate-implement.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.check.outputs.has-open-pr == 'true' && 'no-action' || 'acted' }}
           reason: ${{ steps.check.outputs.has-open-pr == 'true' && 'duplicate-in-flight' || 'clear-to-proceed' }}
@@ -471,10 +594,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/record-outcome
+          sparse-checkout: .github/actions/outcome/record-outcome
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'acted' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'dispatched' }}
@@ -550,10 +673,10 @@ jobs:
           DISPATCH_BASE: ${{ inputs.base-branch }}
           KNOWN_BRANCHES: "dev,test,main"
           FALLBACK_BASE: "dev"
-        run: bash ./.github/actions/resolve-merge-base/resolve-merge-base.sh
+        run: bash ./.github/actions/router/resolve-merge-base/resolve-merge-base.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: acted
           reason: clear-to-proceed
@@ -580,7 +703,7 @@ jobs:
       group: merge-belt-${{ needs.resolve-merge-base.outputs.base }}
       cancel-in-progress: false
       # A group keeps one pending run and a newer pending run replaces it, so of three gates
-      # waiting on one belt two were cancelled and left for the hourly reconcile. `max` keeps up
+      # waiting on one belt two were cancelled and left for the hourly belt. `max` keeps up
       # to 100 waiting in order (review WF-11; GitHub's concurrency `queue` property).
       queue: max
     permissions: write-all
@@ -647,18 +770,18 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/approve-pending-runs
-            .github/actions/record-outcome
+            .github/actions/ci/bot-approve
+            .github/actions/outcome/record-outcome
       - name: Approve pending workflow runs
         id: approve
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.head_ref }}
-        run: bash ./.github/actions/approve-pending-runs/approve-pending-runs.sh
+        run: bash ./.github/actions/ci/bot-approve/approve-pending-runs.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.approve.outputs.approved == '0' && 'no-action' || 'acted' }}
           reason: ${{ steps.approve.outputs.approved == '0' && 'nothing-to-sweep' || 'dispatched' }}
@@ -736,20 +859,20 @@ jobs:
           BASE_REF: ${{ needs.classify.outputs.pr-base }}
           MERGED_STAGE_LABEL: ${{ env.MERGED_STAGE_LABEL }}
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
-        run: bash ./.github/actions/stage-merge/find-carried-change.sh
+        run: bash ./.github/actions/stages/stage-merge/find-carried-change.sh
       # A merge moves the change on: the stage it reached is recorded, and every label that
       # described it being in flight comes off. The label actions tolerate a label that is
       # not there, which `gh issue edit --add-label` does not.
       - name: Record the stage this change reached
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ steps.change.outputs.issues }}
           labels: ${{ steps.change.outputs.stage_label }}
       - name: Clear the in-flight labels
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ steps.change.outputs.issues }}
@@ -762,7 +885,7 @@ jobs:
       # pull request ceasing to be open -- which is this event, whoever caused it.
       - name: Release a pull request that closed without merging
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ steps.change.outputs.issues }}
@@ -784,10 +907,10 @@ jobs:
           PR: ${{ needs.classify.outputs.pr-number }}
           BASE: ${{ needs.classify.outputs.pr-base }}
           STAGES: "dev,test,main"
-        run: bash ./.github/actions/stage-merge/promotion-superseded.sh
+        run: bash ./.github/actions/stages/stage-merge/promotion-superseded.sh
       - name: Hold a change whose promotion was refused
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:') && steps.superseded.outputs.superseded != 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ steps.change.outputs.issues }}
@@ -813,10 +936,10 @@ jobs:
           # A dispatch runs the workflow file at the ref it names, and every event-triggered
           # run executes the default-branch copy, so this names the same one (FR-025).
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: bash ./.github/actions/stage-merge/carry-stage-down.sh
+        run: bash ./.github/actions/stages/stage-merge/carry-stage-down.sh
       - name: Say why the change is held
         if: steps.change.outputs.issue != '' && needs.classify.outputs.pr-merged != 'true' && steps.change.outputs.promotion == 'true' && !contains(github.event.pull_request.body, '<!-- promotion-superseded-by:') && steps.superseded.outputs.superseded != 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ github.token }}
           issue-number: ${{ steps.change.outputs.issues }}
@@ -831,10 +954,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUES: ${{ steps.change.outputs.issues }}
-        run: bash ./.github/actions/stage-merge/close-carried-issues.sh
+        run: bash ./.github/actions/stages/stage-merge/close-carried-issues.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.carry-token.outcome == 'failure' && 'failed' || steps.change.outputs.issue == '' && 'no-action' || 'acted' }}
           reason: ${{ steps.carry-token.outcome == 'failure' && 'credential-refused' || steps.change.outputs.issue == '' && 'no-linked-issue' || needs.classify.outputs.pr-merged == 'true' && 'merged' || steps.change.outputs.promotion == 'true' && 'hold' || 'labelled' }}
@@ -883,7 +1006,7 @@ jobs:
           BASE_REF: ${{ needs.classify.outputs.pr-base }}
           PR: ${{ needs.classify.outputs.pr-number }}
           LINKED: ${{ needs.classify.outputs.linked-issue }}
-        run: bash ./.github/actions/carry-hotfix-back/decide-hotfix-back.sh
+        run: bash ./.github/actions/stages/hotfix-back/decide-hotfix-back.sh
       - name: Generate App token for the carry-back
         if: steps.decide.outputs.carry == 'true'
         id: app-token
@@ -908,10 +1031,10 @@ jobs:
           ISSUE: ${{ steps.decide.outputs.issue }}
           GIT_IDENTITY: "personalcorpacc-agentic-loop[bot]"
           TITLE_PREFIX: "[bot] "
-        run: bash ./.github/actions/carry-hotfix-back/carry-hotfix-back.sh
+        run: bash ./.github/actions/stages/hotfix-back/carry-hotfix-back.sh
       - name: Record the outcome
         if: always() && steps.decide.outputs.carry == 'true'
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.carry.outputs.carried == 'true' && 'acted' || 'handed-to-human' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.carry.outputs.carried == 'true' && 'acted' || 'conflict-handed-off' }}
@@ -970,13 +1093,13 @@ jobs:
           AUTO_MERGE_MODE: "off"
           AUTO_MERGE_TARGETS: ""
         # The sweep is a script, so a test can run it under a stubbed gh (FR-174).
-        run: bash ./.github/actions/detect-pr-conflicts/detect-pr-conflicts.sh
+        run: bash ./.github/actions/gate/detect-pr-conflicts/detect-pr-conflicts.sh
       # A sweep's no-action case is per pull request, not per run: the step above says what
       # it decided about each one, and this says the sweep itself reached the end of the
       # list. A job that died half way through otherwise looks like one that found nothing.
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
@@ -1005,11 +1128,11 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/detect-pr-conflicts
-            .github/actions/merge-gate-sweep
-            .github/actions/resolve-pr-issue
-            .github/actions/markers
-            .github/actions/record-outcome
+            .github/actions/gate/detect-pr-conflicts
+            .github/actions/lib/gate-dispatch
+            .github/actions/tracking/resolve-pr-issue
+            .github/actions/lib/markers
+            .github/actions/outcome/record-outcome
       - name: Create bot token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -1025,10 +1148,10 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
-        run: bash ./.github/actions/detect-pr-conflicts/notify-base-churn.sh
+        run: bash ./.github/actions/stages/base-churn/notify-base-churn.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.notify.outcome == 'failure' && 'failed' || steps.notify.outputs.outcome || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.notify.outcome == 'failure' && 'invalid-input' || steps.notify.outputs.reason || 'no-churn' }}
@@ -1036,12 +1159,12 @@ jobs:
           subject: ${{ steps.notify.outputs.subject || '-' }}
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.notify.outcome == 'failure' && 'The base-churn notice stopped on an error; the step log says where.' || steps.notify.outputs.reason == 'churn-reported' && format('Told {0} which open agent pull requests the push of {1} to {2} left conflicting.', steps.notify.outputs.subject, github.event.workflow_run.head_sha, github.event.workflow_run.head_branch) || steps.notify.outputs.reason == 'churn-already-reported' && format('{0} has already been told what this push invalidated.', steps.notify.outputs.subject) || format('The push to {0} left no open agent pull request conflicting.', github.event.workflow_run.head_branch) }}"
 
-  # Every router run is a chance to start the reconcile belt, whose schedule GitHub delivered
+  # Every router run is a chance to start the belt, whose schedule GitHub delivered
   # about three times a day; this starts one when none has for half an hour (FR-138). No model,
   # no checkout of anything but its own script, and a failure here never fails the router run.
-  nudge-reconcile:
+  nudge-belt:
     needs: classify
-    if: always() && needs.classify.outputs.route != 'reconcile-bot-pr-runs'
+    if: always() && needs.classify.outputs.route != 'belt'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
@@ -1054,15 +1177,15 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/nudge-reconcile
-            .github/actions/record-outcome
+            .github/actions/belt/nudge-belt
+            .github/actions/outcome/record-outcome
       - name: Create bot token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-      - name: Start the reconcile belt if none has for half an hour
+      - name: Start the belt if none has for half an hour
         id: nudge
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -1070,22 +1193,22 @@ jobs:
           # The default branch, as every dispatch in this file (FR-025).
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           # The belt's own schedule, so a belt the schedule started counts as recent.
-          RECONCILE_CRON: "23 * * * *"
-        run: bash ./.github/actions/nudge-reconcile/nudge-reconcile.sh
+          BELT_CRON: "23 * * * *"
+        run: bash ./.github/actions/belt/nudge-belt/nudge-belt.sh
       # It runs on almost every router run and wrote no outcome line, so a day's lines
       # undercounted the runs (FR-173).
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.nudge.outcome == 'success' && steps.nudge.outputs.outcome || 'failed' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.nudge.outcome == 'success' && steps.nudge.outputs.reason || 'dispatch-refused' }}
-          route: nudge-reconcile
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.nudge.outputs.reason == 'dispatched' && 'Started a reconcile belt; none had for half an hour.' || steps.nudge.outputs.reason == 'belt-recent' && 'A reconcile belt is waiting, running or started recently; nothing to start.' || 'Could not start the reconcile belt; the next router run will try again.' }}"
+          route: nudge-belt
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.nudge.outputs.reason == 'dispatched' && 'Started a belt; none had for half an hour.' || steps.nudge.outputs.reason == 'belt-recent' && 'A belt is waiting, running or started recently; nothing to start.' || 'Could not start the belt; the next router run will try again.' }}"
 
-  reconcile-bot-pr-runs:
+  belt:
     needs: classify
-    if: needs.classify.outputs.route == 'reconcile-bot-pr-runs'
+    if: needs.classify.outputs.route == 'belt'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # One belt at a time (FR-136). Two overlapping belts both dispatched gates past each other's
@@ -1095,7 +1218,7 @@ jobs:
     # have, so a newer waiting run replacing an older one loses nothing. Fifteen minutes, not
     # five, so a long board is swept to the end rather than cut off part-way.
     concurrency:
-      group: reconcile-bot-pr-runs
+      group: belt
       cancel-in-progress: false
     permissions:
       contents: read
@@ -1149,13 +1272,13 @@ jobs:
           #
           # Bot-working reservations no run and no open pull request holds any more.
           BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
-            bash ./.github/actions/reconcile/release-stale-reservations.sh ||
+            bash ./.github/actions/belt/sweeps/release-stale-reservations.sh ||
             echo "::warning::The stale reservation sweep did not finish; the sweeps below still run."
 
           # Implement work held for blockers that have all landed (feature 007 X12, FR-151).
           BASE_BRANCH="dev" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
             BRANCH_STEM="agent/" \
-            bash ./.github/actions/reconcile/restart-held-for-blockers.sh ||
+            bash ./.github/actions/belt/sweeps/restart-held-for-blockers.sh ||
             echo "::warning::The held-for-blockers sweep did not finish; the sweeps below still run."
 
           # Runs that ended for a reason that passes -- the daily AI-credit allowance, a provider
@@ -1166,7 +1289,7 @@ jobs:
             RETRY_ATTEMPTS="5" \
             CONFIG_RETRY_HOURS="24" \
             SLOW_RETRY_DAYS="7" SLOW_RETRIES_PER_SWEEP="3" \
-            bash ./.github/actions/retry-pending/retry-pending.sh ||
+            bash ./.github/actions/belt/retry-pending/retry-pending.sh ||
             echo "::warning::The retry sweep did not finish; the sweeps below still run."
 
           # Work a run pushed and never proposed gets its pull request, before the orphan restart
@@ -1174,7 +1297,7 @@ jobs:
           BRANCH_STEM="agent/" BASE_BRANCH="dev" \
             BOT_LOGIN="personalcorpacc-agentic-loop[bot]" IMPLEMENT_LABEL="implement" \
             PR_PENDING_LABEL="pr-pending" MIN_AGE_MINUTES="90" \
-            bash ./.github/actions/reconcile/open-pushed-change.sh ||
+            bash ./.github/actions/belt/sweeps/open-pushed-change.sh ||
             echo "::warning::The pushed-change sweep did not finish; the sweeps below still run."
 
           # Implement work nothing else will start: the label event was dropped, a failed run's
@@ -1183,17 +1306,17 @@ jobs:
           # BASE_BRANCH: blockers land as the held-for-blockers sweep above says they do (FR-151).
           RETRY_ATTEMPTS="5" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
             BASE_BRANCH="dev" BRANCH_STEM="agent/" \
-            bash ./.github/actions/retry-pending/restart-orphans.sh ||
+            bash ./.github/actions/belt/retry-pending/restart-orphans.sh ||
             echo "::warning::The orphan restart did not finish; the merge-gate sweep below still runs."
           # The same for refine, which had no level-triggered exit at all (FR-140).
           ROUTE=refine ROUTE_LABEL="refine" \
             RETRY_ATTEMPTS="5" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
-            bash ./.github/actions/retry-pending/restart-orphans.sh ||
+            bash ./.github/actions/belt/retry-pending/restart-orphans.sh ||
             echo "::warning::The refine orphan restart did not finish; the merge-gate sweep below still runs."
           # The pending-PR label.s only exit is stage-merge on the close event; a lost event or a failed
           # step left the issue "in flight" for ever (FR-141).
           BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
-            bash ./.github/actions/retry-pending/release-stale-pending.sh ||
+            bash ./.github/actions/belt/retry-pending/release-stale-pending.sh ||
             echo "::warning::The stale pr-pending sweep did not finish; the merge-gate sweep below still runs."
 
           # Deployments that failed, stalled, never started or do not answer: one issue per
@@ -1201,7 +1324,7 @@ jobs:
           # Dependabot's updates within the profile's scope, armed to merge once the forge's own checks
           # and rules allow (009 FR-021). Installed only when the profile turns it on.
           # A parent whose children are all closed is finished; nothing else closes it (FR-146).
-          bash ./.github/actions/close-finished-parents/close-finished-parents.sh ||
+          bash ./.github/actions/belt/close-finished-parents/close-finished-parents.sh ||
             echo "::warning::The finished-parent sweep did not finish; the merge-gate sweep below still runs."
 
           # Approve bot pull requests' CI, hand one whose CI never came to a person, and dispatch the
@@ -1209,16 +1332,16 @@ jobs:
           BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
             CI_RERUNS="2" CI_RERUN_WHOLE_AFTER_HOURS="6" \
             RED_BASE_WAIT_HOURS="2" REVIEW_LABEL="review" \
-            bash ./.github/actions/reconcile/sweep-bot-pull-requests.sh ||
+            bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh ||
             echo "::warning::The pull request sweep did not reach the end of the list; the next sweep will try again."
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
-          route: reconcile-bot-pr-runs
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'Reconciled the bot pull requests and the stale reservations; the step log names each one and what was decided.' || 'The hourly reconcile did not finish; the step log names the last pull request it reached.' }}"
+          route: belt
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'Reconciled the bot pull requests and the stale reservations; the step log names each one and what was decided.' || 'The hourly belt did not finish; the step log names the last pull request it reached.' }}"
 
   # Named `promote`, not `call-promote`: that prefix belongs to jobs that call a worker with
   # an agent inside it, and the metrics collector matches on it. This job runs no model at
@@ -1258,12 +1381,12 @@ jobs:
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Promote the changes that are ready
         id: promote
-        uses: ./.github/actions/promote-change
+        uses: ./.github/actions/stages/promote-change
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           # A step that died reported `acted / promoted` with a hole where the count goes,
           # because an unset output is an empty string and an empty string is not '0'. The
@@ -1312,14 +1435,14 @@ jobs:
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Carry what the earlier stages are missing
         id: sync
-        uses: ./.github/actions/sync-stages
+        uses: ./.github/actions/stages/sync-stages
         with:
           token: ${{ steps.app-token.outputs.token }}
           auto-merge-mode: "off"
           auto-merge-targets: ""
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           # The reason is read before the count: a run that repaired two hops and handed a
           # third to a person is handed-to-human, because that is the part somebody has to
@@ -1356,8 +1479,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/actions/open-ci-fix-issue
-            .github/actions/record-outcome
+            .github/actions/ci/ci-break
+            .github/actions/outcome/record-outcome
       - name: Create bot token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -1375,10 +1498,10 @@ jobs:
           BASE_BRANCH: "dev"
           WORK_LABEL: "implement"
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
-        run: bash ./.github/actions/open-ci-fix-issue/open-ci-fix-issue.sh
+        run: bash ./.github/actions/ci/ci-break/open-ci-fix-issue.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.open.outcome == 'failure' && 'failed' || steps.open.outputs.outcome || 'no-action' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.open.outcome == 'failure' && 'ci-break-failed' || steps.open.outputs.reason || 'ci-recovered' }}
@@ -1402,7 +1525,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/audit-close
+      - uses: ./.github/actions/maintenance/audit-close
         with:
           token: ${{ github.token }}
           # A report nobody actioned stops holding an audit slot (feature 009 FR-020).
@@ -1410,7 +1533,7 @@ jobs:
           stale-days: "14"
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: acted
           reason: acted
@@ -1433,7 +1556,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/cleanup-artifacts
+      - uses: ./.github/actions/maintenance/cleanup-artifacts
         with:
           token: ${{ github.token }}
           artifact-retention-days: ${{ vars.ARTIFACT_RETENTION_DAYS }}
@@ -1442,7 +1565,7 @@ jobs:
           usage-retention-days: "90"
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: acted
           reason: acted
@@ -1461,8 +1584,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/verify-route-matrix
-      - uses: ./.github/actions/verify-composite-actions
+      - uses: ./.github/actions/verification/verify-route-matrix
+      - uses: ./.github/actions/verification/verify-composite-actions
       # A credential that exists is not a credential that works. `doctor --forge` can see
       # the secret is set and can see nothing else, because the value is only readable here;
       # and a key with no credit answers every read-only endpoint happily and refuses only
@@ -1477,10 +1600,10 @@ jobs:
           PROBE: ""
           MODEL: "claude-sonnet-5"
           REFUSAL_SIGNATURE: "insufficient_quota|billing_error|credit balance is too low|payment_required|authentication_failed|invalid_api_key|invalid api key"
-        run: bash ./.github/actions/probe-model-credit/probe-model-credit.sh
+        run: bash ./.github/actions/verification/probe-model-credit/probe-model-credit.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ job.status == 'success' && 'acted' || steps.credit.outcome == 'failure' && 'no-model-credit' || 'invalid-input' }}

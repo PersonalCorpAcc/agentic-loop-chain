@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   TRIAGE_LABEL: triage
@@ -73,10 +73,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ inputs.issue-number }}
-        run: bash ./.github/actions/require-open-issue/require-open-issue.sh
+        run: bash ./.github/actions/forge/require-open-issue/require-open-issue.sh
       - name: Record that a closed issue was left alone
         if: steps.open.outputs.open != 'true'
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: no-action
           reason: no-eligible-change
@@ -100,25 +100,25 @@ jobs:
       # GITHUB_TOKEN on purpose. A label applied by the app raises a labeled event, and the
       # classifier routes bot-working straight back into this same worker: the second run
       # queues behind this one and then executes, doing the work twice. Nothing needs to see
-      # this label event, because the worker is already running. authorize-bot-work.yml still
+      # this label event, because the worker is already running. the router's authorize-work job still
       # uses the app token, which is the event that starts a human-labelled issue.
       - name: Mark the issue as in progress
         if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Add the triage label if not present
         if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.TRIAGE_LABEL }}
       - name: Clear the human-needed flag
         if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -142,12 +142,12 @@ jobs:
           persist-credentials: false
       - name: Download agent output
         id: output
-        uses: ./.github/actions/download-agent-output
+        uses: ./.github/actions/safe-outputs/download-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
       - name: Validate triage outcome
         id: validate
-        uses: ./.github/actions/validate-triage-output
+        uses: ./.github/actions/outcome/validate-triage-output
         with:
           output-file: ${{ steps.output.outputs.output-file }}
           issue-number: ${{ inputs.issue-number }}
@@ -181,23 +181,20 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Apply agent output
-        uses: ./.github/actions/apply-agent-output
+        uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
           token: ${{ steps.app-token.outputs.token }}
-          apply-labels: 'false'
-          close-issues: 'false'
-          fallback-issue-number: ${{ inputs.issue-number }}
       - name: Pass to refine pipeline
         if: needs.validate_output.outputs.outcome == 'pass'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.REFINE_LABEL }}
       - name: Clear triage on pass
         if: needs.validate_output.outputs.outcome == 'pass'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -207,21 +204,21 @@ jobs:
             ${{ env.REVIEW_LABEL }}
       - name: Flag needs-info for review
         if: needs.validate_output.outputs.outcome == 'needs-info'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Release needs-info issue
         if: needs.validate_output.outputs.outcome == 'needs-info'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Clear triage on block
         if: needs.validate_output.outputs.outcome == 'block'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -245,7 +242,7 @@ jobs:
             });
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
@@ -283,19 +280,19 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Release the issue
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Flag for human review
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Report missing triage outcome
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
@@ -342,13 +339,13 @@ permissions: read-all
 
 steps:
   - name: Load the issue context for the agent
-    uses: ./.github/actions/load-issue-context
+    uses: ./.github/actions/forge/load-issue-context
     with:
       token: ${{ github.token }}
       issue-number: ${{ inputs.issue-number }}
       output-path: ${{ env.ISSUE_CONTEXT_PATH }}
   - name: Load open issues for duplicate detection
-    uses: ./.github/actions/list-open-issues
+    uses: ./.github/actions/forge/list-open-issues
     with:
       token: ${{ github.token }}
       # Required by the action and never passed: the duplicate check queried an
