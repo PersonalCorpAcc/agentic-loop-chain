@@ -110,6 +110,24 @@ patch_ids_of() {
   done
 }
 
+# An open synchronisation that can never land, and so blocks every later one into its stage: it
+# changes no file, its CI failed, and the stage it targets is green now. A merge that changes no
+# file cannot break CI, so the failure was the base's own, recorded when the pull request was
+# opened onto a red stage; a re-run reuses that same merge commit and fails the same way. Software
+# Factory Manager, 02/12/2026: #603 and #604 opened onto red stages and held both stages' sync.
+# Returns 0 when the pull request should be closed and the hop worked out afresh.
+stale_sync() {
+  local pr="$1" base="$2" view files failed checks base_failed base_passed
+  view="$(gh pr view "$pr" --repo "$REPO" --json changedFiles,statusCheckRollup \
+    --jq '[(.changedFiles // ""), ([.statusCheckRollup[]? | select((.conclusion // "") == "FAILURE" or (.conclusion // "") == "TIMED_OUT")] | length)] | @tsv' 2>/dev/null)" || return 1
+  IFS=$'\t' read -r files failed <<<"$view"
+  [ "${files:-x}" = 0 ] && [ "${failed:-0}" -gt 0 ] || return 1
+  checks="$(gh api "repos/${REPO}/commits/${base}/check-runs?per_page=100" \
+    --jq '[([.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length), ([.check_runs[] | select(.conclusion == "success")] | length)] | @tsv' 2>/dev/null)" || return 1
+  IFS=$'\t' read -r base_failed base_passed <<<"$checks"
+  [ "${base_failed:-x}" = 0 ] && [ "${base_passed:-0}" -gt 0 ]
+}
+
 # From the top down: `main` to `test`, then `test` to `dev`. In that order because a hotfix
 # on `main` belongs on every stage below it, and doing the top pair first means the run that
 # carries it into `test` leaves it visible to the next run's `test` → `dev` comparison.
@@ -132,6 +150,12 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   # carries content the first never saw. Matched on a marker only this route writes.
   open_sync="$(gh pr list --repo "$REPO" --state open --base "$earlier" --json number,body \
     --jq "[.[] | select((.body // \"\") | contains(\"<!-- sync-pr: ${earlier}: \"))][0].number // empty")"
+  if [ -n "$open_sync" ] && stale_sync "$open_sync" "$earlier"; then
+    gh pr close "$open_sync" --repo "$REPO" \
+      --comment "This changes no file and its CI failed, so the failure was \`${earlier}\`'s own when it was opened; \`${earlier}\` is green now, and a re-run would test the same red merge. Closing it so the next synchronisation is built on today's \`${earlier}\`." >/dev/null 2>&1 &&
+      note "Closed #${open_sync}: it changed no file and failed only because ${earlier} was red when it was opened." &&
+      open_sync=""
+  fi
   if [ -n "$open_sync" ]; then
     note "Pull request #${open_sync} is already carrying content into ${earlier}; nothing else goes there until it lands."
     skipped_because "already-present"
