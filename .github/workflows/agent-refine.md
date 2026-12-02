@@ -11,6 +11,7 @@ env:
   REFINED_LABEL: refined
   WORKING_LABEL: bot-working
   IMPLEMENT_LABEL: implement
+  FUTURE_LABEL: future
   REVIEW_LABEL: review
   REFINE_MARKER: "<!-- agent-refine -->"
   INITIAL_MODE: first
@@ -747,8 +748,8 @@ timeout-minutes: 40
     then exactly one of these messages, based only on the `labels` array in the supplied issue
     context:
 
-    - If the array includes the exact label `future`: `Refinement complete. The implement label has been added. Implementation is paused until the future label is removed.`
-    - Otherwise: `Refinement complete. The implement label has been added and the implement workflow will start shortly.`
+    - If the array includes the exact label `${{ env.FUTURE_LABEL }}`: `Refinement complete. The ${{ env.IMPLEMENT_LABEL }} label has been added. Implementation is paused until the ${{ env.FUTURE_LABEL }} label is removed.`
+    - Otherwise: `Refinement complete. The ${{ env.IMPLEMENT_LABEL }} label has been added and the implement workflow will start shortly.`
 
     **The story was split.** You estimated ${{ env.SPLIT_THRESHOLD }} or more, or the issue was over
     its size limit, and found real seams. Call `create_issue` once per child, then `update_issue` on the parent

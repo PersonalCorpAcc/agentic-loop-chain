@@ -9,9 +9,10 @@
 #
 # Environment: GH_TOKEN, REPO, ISSUE_NUMBER, MARKER_PR and MARKER_SOURCE (the App's recorded
 # linkage, may be empty), RETRY_OF (the run a retry was dispatched from, may be empty),
-# GITHUB_RUN_ID, GITHUB_OUTPUT.
+# GITHUB_RUN_ID, GITHUB_OUTPUT; IMPLEMENT_LABEL, the profile's implement label (007 T180).
 
 set -euo pipefail
+: "${IMPLEMENT_LABEL:?find-duplicate-implement: IMPLEMENT_LABEL is required}"
 
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
@@ -48,7 +49,7 @@ for st in in_progress queued; do
       | select(
           ($(run_title_test implement "$ISSUE_NUMBER"))
           or
-          ((.display_title | contains(\"implement label on #${ISSUE_NUMBER} by\")) and (.display_title | endswith(\"[bot]\")))
+          ((.display_title | contains(\"${IMPLEMENT_LABEL} label on #${ISSUE_NUMBER} by\")) and (.display_title | endswith(\"[bot]\")))
         )
     ] | length" 2>/dev/null || echo 0)
   if [ "${dupes:-0}" -gt 0 ]; then
