@@ -1,6 +1,6 @@
 ---
 name: plan-implement
-description: Implement tasks from a plan. OpenSpec-annotated tasks (from plan-propose) run as parallel subagent waves; Todo pane tasks (from /plan-quick) run sequentially in-session. Load when implementing a prepared plan. Invoked by the /plan-implement command (interactive) and the plan-run pipeline (autonomous).
+description: Implement tasks from a plan. OpenSpec-annotated tasks (from plan-propose) run as parallel subagent waves. Load when implementing a prepared plan. Invoked by the /plan-implement command (interactive) and the plan-run pipeline (autonomous).
 license: MIT
 ---
 
@@ -25,7 +25,8 @@ The caller provides (all optional):
 
 1. Check if an OpenSpec change exists: inspect `openspec/changes/` for an active change folder with a `tasks.md`.
 2. If found and tasks have `<!-- agent` annotations (written by `plan-propose`): OpenSpec mode. Follow the protocol below. Annotated tasks run in subagent waves. They never become sequential lead work because the task count seems small, the lead prefers direct implementation, or a worker has not yet been inspected.
-3. If no OpenSpec change exists, but there are `pending` items in the Todo pane (from `/plan-quick`): Simple mode. Follow the [simple mode](simple-mode.md) reference.
+3. If found but its tasks carry no `<!-- agent` annotations (the change was written without `plan-propose`): annotate them first, following Step 2 of the `plan-propose` skill and its task annotation reference, and write the annotations into `tasks.md`. Then follow OpenSpec mode. Unannotated OpenSpec tasks never become sequential lead work.
+4. If no OpenSpec change exists: stop and say so. A plan to implement is an OpenSpec change; `plan-propose` writes one.
 
 ## OpenSpec mode: parallel subagent waves
 
@@ -39,19 +40,19 @@ Core rule: push, don't pull. A worker is born with its work: every `task()` spaw
 
 **1. Branch.** Create `feature/{change-slug}` if not already on one. Skip this step entirely when the caller passed `start_from: load-plan`: then no branch is created or checked, and the current HEAD, named or detached, is where every commit lands.
 
-**2. Load the plan and workers.** Parse `tasks.md`. Each task carries `<!-- agent, depends_on, touches -->` (from `plan-propose`). Inspect `.opencode/agents/` for each base engineer and its generated `.<tier>.md` variants. The tier-suffixed name in an annotation (for example, `backend-engineer.build`) is the worker to spawn: `subagent-tiers` resolves its model at startup and registers it as `mode: subagent`. Read `.opencode/harness.json` -> `agents.maxConcurrent` (the wave cap, 1 to 5).
+**2. Load the plan and workers.** Parse `tasks.md`. Each task carries `<!-- agent, depends_on, touches -->` (from `plan-propose`). Inspect `.opencode/agents/` for each base engineer and its generated `.<tier>.md` variants. The tier-suffixed name in an annotation (for example, `backend-engineer.build`) is the worker to spawn: `subagent-tiers` resolves its model at startup and registers it as `mode: subagent`. Read `.agents/kit.json` -> `agents.maxConcurrent` (the wave cap, 1 to 5).
 
 Before hydrating the Todo board, resolve every task's annotated worker. If any task has a blank agent annotation, its base template is missing, or its tier variant is unavailable, stop the APPLY stage and report the task ID, expected worker, and missing file. Do not replace the worker with `fullstack-engineer`, `general`, or the lead session.
 
-**3. Hydrate the Todo board.** `todowrite` one item per task: `pending`. The Todo pane is the visible subagent board (opencode plugins cannot draw a custom pane, so the native Todo widget is the live UI). While a task is in flight, its label must carry the worker: `<agent> · <model>`: so the pane shows which agent on which model is doing what. The Todo list is a projection only: never read it for recovery; rebuild it from `tasks.md` and git and `.opencode/harness-run.json`.
+**3. Hydrate the Todo board.** `todowrite` one item per task: `pending`. The Todo pane is the visible subagent board (opencode plugins cannot draw a custom pane, so the native Todo widget is the live UI). While a task is in flight, its label must carry the worker: `<agent> · <model>`: so the pane shows which agent on which model is doing what. The Todo list is a projection only: never read it for recovery; rebuild it from `tasks.md` and git and `.opencode/kit-run.json`.
 
 **4. Worker context.** Before each wave, derive file-disjointness from `touches:` globs and `git diff`.
 
-<!-- HARNESS-OPTIMISATION-CODEGRAPH-START -->
-<!-- HARNESS-OPTIMISATION-CODEGRAPH-END -->
+<!-- KIT-OPTIMISATION-CODEGRAPH-START -->
+<!-- KIT-OPTIMISATION-CODEGRAPH-END -->
 
-<!-- HARNESS-OPTIMISATION-MEMORY-START -->
-<!-- HARNESS-OPTIMISATION-MEMORY-END -->
+<!-- KIT-OPTIMISATION-MEMORY-START -->
+<!-- KIT-OPTIMISATION-MEMORY-END -->
 
 **5. The wave loop.** Repeat until no tasks remain:
 
@@ -74,14 +75,14 @@ wave     = pick groups whose file-sets are pairwise DISJOINT, capped at maxConcu
 - Flip each spawned task's Todo item to `in_progress` and prefix its label with `<agent>: ` (e.g. `frontend-engineer.build: 2.1 Consolidate logic`) so the running worker is visible in the Todo pane. On completion, drop the prefix and mark `completed`.
 
 **8. Collect the wave.** Each foreground `task()` returns its result to you. For each group:
-- success: `git add` the group's `touches` paths and commit `"{ids}: {summary}"` in a single tool call (`git add <paths> && git commit -m "..."`); mark its Todo items `completed`; check `[x]` in `tasks.md`.
-- error / empty: revert that group's impact: `git checkout -- <tracked paths> && git clean -f -- <paths>` (one tool call). Mark `failed` and record the reason in `tasks.md`; `.opencode/harness-run.json` is owned by the monitor plugin. Then retry once with a shorter prompt. Still failing: leave failed and surface it; do not loop.
+- success: stage only the files the group wrote, each named on its own, never a directory or a glob: list them with `git status --porcelain --untracked-files=all -- <touches>` and commit `"{ids}: {summary}"` in a single tool call (`git add -- <each listed file> && git commit -m "..."`); mark its Todo items `completed`; check `[x]` in `tasks.md`.
+- error / empty: revert, delete and stash nothing. A `touches` glob can match a path somebody else changed, and the run may only stage and commit what it wrote (contract: plan-run-unattended). Leave the group's partial changes unstaged in the working tree, where the caller's gate and the report show them. Mark `failed` and record the reason and the paths the group wrote in `tasks.md`; `.opencode/kit-run.json` is owned by the monitor plugin. Then retry once with a shorter prompt; the retry starts from those partial changes, which are this run's own. Still failing: leave failed and surface it, naming the uncommitted paths; do not loop.
 - A failed group only blocks its dependents; unrelated tasks keep flowing.
 
 **9. Progress guard.** If a full wave moved zero tasks to DONE: STOP (do not re-spawn the identical failing set). Otherwise recompute `eligible` and loop to step 5.
 
-**10. Verify.** In this (lead) session, run the project's lint, typecheck, test, build, and proposal-required validation commands. Every command must exit 0. On failure, reopen the offending tasks (uncheck, mark failed) so they re-enter `eligible` and run another wave. When every task is checked, no eligible task remains, and every command passes, report `VERIFIED` to the caller.
+**10. Verify.** In this (lead) session, run the project's lint, typecheck, test, build, and proposal-required validation commands, and the diff budget: `node .opencode/scripts/diff-budget.mjs --base <ref>` with the ref the work started from (`START_HEAD` under `plan-run`, else the base branch). Every command must exit 0. On failure, reopen the offending tasks (uncheck, mark failed) so they re-enter `eligible` and run another wave. When every task is checked, no eligible task remains, and every command passes, report `VERIFIED` to the caller.
 
-**11. Close.** Mark all `tasks.md` checkboxes, run `openspec status --change "<name>" --json`, and report progress (N/M tasks). The wave state in `.opencode/harness-run.json` persists for resume.
+**11. Close.** Mark all `tasks.md` checkboxes, run `openspec status --change "<name>" --json`, and report progress (N/M tasks). The wave state in `.opencode/kit-run.json` persists for resume.
 
-Resume: re-loading this skill after any crash recomputes DONE / FAILED / eligible from `tasks.md`, git, and `harness-run.json` and continues. State is on disk, not in this conversation.
+Resume: re-loading this skill after any crash recomputes DONE / FAILED / eligible from `tasks.md`, git, and `kit-run.json` and continues. State is on disk, not in this conversation.

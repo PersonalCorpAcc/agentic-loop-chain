@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-release.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-release.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
   GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
@@ -63,7 +63,7 @@ steps:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-    run: bash ./.github/actions/cut-release/prepare-release-context.sh
+    run: bash ./.github/actions/release/cut-release/prepare-release-context.sh
 
 safe-outputs:
   report-failure-as-issue: false
@@ -101,18 +101,18 @@ jobs:
         id: release
         env:
           VERSION_BUMP: ${{ inputs.version-bump }}
-        run: bash ./.github/actions/cut-release/determine-version.sh
+        run: bash ./.github/actions/release/cut-release/determine-version.sh
       - name: Write the new version to its source
         if: env.VERSION_SOURCE != 'none'
         env:
           NEW_VERSION: ${{ steps.release.outputs.new_version }}
-        run: bash ./.github/actions/cut-release/write-version.sh
+        run: bash ./.github/actions/release/cut-release/write-version.sh
       - name: Commit, tag, and push
         if: env.VERSION_SOURCE != 'none'
         env:
           NEW_VERSION: ${{ steps.release.outputs.new_version }}
           GH_TOKEN: ${{ github.token }}
-        run: bash ./.github/actions/cut-release/commit-tag-push.sh
+        run: bash ./.github/actions/release/cut-release/commit-tag-push.sh
       - name: Create GitHub Release
         if: env.VERSION_SOURCE != 'none'
         env:
@@ -139,7 +139,7 @@ jobs:
           echo "No version source: notes written to the step summary; nothing bumped or tagged."
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ job.status == 'success' && 'acted' || 'invalid-input' }}

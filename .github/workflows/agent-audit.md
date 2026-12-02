@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   REPO_AUDIT_SKILL: repo-audit
@@ -74,7 +74,7 @@ permissions: read-all
 
 steps:
   - name: List what is already tracked
-    uses: ./.github/actions/list-open-issues
+    uses: ./.github/actions/forge/list-open-issues
     with:
       token: ${{ github.token }}
       repo: ${{ github.repository }}
@@ -114,7 +114,7 @@ jobs:
       # write, and staged is gone.
       - name: Apply audit labels to created issues
         if: needs.safe_outputs.outputs.created_issue_number != ''
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.safe_outputs.outputs.created_issue_number }}
@@ -127,7 +127,7 @@ jobs:
       - name: Measure the filed report
         id: size
         if: needs.safe_outputs.outputs.created_issue_number != ''
-        uses: ./.github/actions/measure-issue-size
+        uses: ./.github/actions/refine/measure-issue-size
         with:
           token: ${{ github.token }}
           issue-number: ${{ needs.safe_outputs.outputs.created_issue_number }}
@@ -140,7 +140,7 @@ jobs:
         run: echo "::warning::The audit report is over the size limit (${REASON}); refine must split it."
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
