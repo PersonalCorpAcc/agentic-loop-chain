@@ -7,11 +7,13 @@
 # write it the same way: a served repository's #293 said `**Blocked by:** #289, #290, #291, #292`, and the
 # pattern every reader used (`blocked by #N`) saw no blocker at all, so implement ran on work
 # whose blocker was still open (24/11/2026). Accepted: any case, markdown emphasis and a colon
-# after "Blocked by", and a list joined by commas, "and" or "&". One parser, so the eligibility
-# check, the held-for-blockers sweep and the orphan restart cannot disagree.
+# after "Blocked by", and a list joined by commas, "and", "&", a comma and "and" (`#2, and #3`) or
+# a semicolon directly before the next number (`#2; #5`); a semicolon followed by words (`; see #99`)
+# ends the list (docs audit, 02/12/2026). One parser, so the eligibility check, the
+# held-for-blockers sweep and the orphan restart cannot disagree.
 #
 # Reads the body on stdin.
 
 set -euo pipefail
 
-grep -oiE 'blocked by[*_: ]*#[0-9]+([*_ ]*(,|and|&)[*_ ]*#[0-9]+)*' | grep -oE '#[0-9]+' | tr -d '#' | sort -un || true
+grep -oiE 'blocked by[*_: ]*#[0-9]+([*_ ]*(,[*_ ]*(and|&)?|;|and|&)[*_ ]*#[0-9]+)*' | grep -oE '#[0-9]+' | tr -d '#' | sort -un || true
