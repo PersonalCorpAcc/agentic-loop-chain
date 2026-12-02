@@ -23,9 +23,11 @@ gh api "repos/${REPO}/issues?state=open&per_page=100" --paginate \
   --jq ".[] | select(.pull_request == null)
     | select((.user.login // \"\") == \"${BOT_LOGIN:-}\" or (.user.login // \"\") == \"github-actions[bot]\")
     | select((.body // \"\") | contains(\"${MARKER}\"))
-    | [.number, ([(.body // \"\") | capture(\"<!-- ci-break-run: (?<run>[0-9]+) -->\")] | .[0].run // \"\")] | @tsv" |
-  while IFS=$'\t' read -r issue run_id; do
+    | [.number, ([(.body // \"\") | capture(\"<!-- ci-break-run: (?<run>[0-9]+) -->\")] | .[0].run // \"\"),
+       ([(.body // \"\") | capture(\"<!-- ci-break-branch: (?<b>[^ >]+) -->\")] | .[0].b // \"\")] | @tsv" |
+  while IFS=$'\t' read -r issue run_id stage; do
     # jq on a Windows runner ends its lines with a carriage return.
+    stage="${stage%$'\r'}"
     run_id="${run_id%$'\r'}"
     [ -n "$issue" ] && [ -n "$run_id" ] || continue
 
@@ -38,11 +40,25 @@ gh api "repos/${REPO}/issues?state=open&per_page=100" --paginate \
     IFS=$'\x1f' read -r workflow_id head_branch event <<<"${failed%$'\r'}"
     [ -n "$workflow_id" ] && [ -n "$head_branch" ] || continue
 
-    latest="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?branch=${head_branch}&event=${event}&status=completed&per_page=1" \
-      --jq '.workflow_runs[0] | [.id, .conclusion, .html_url] | @tsv' 2>/dev/null || true)"
-    [ -n "$latest" ] || continue
-    IFS=$'\t' read -r latest_id latest_conclusion latest_url <<<"${latest%$'\r'}"
-    [ "$latest_id" != "$run_id" ] && [ "$latest_conclusion" = success ] || continue
+    newest_green() {
+      local answer id conclusion url
+      answer="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?branch=$1&event=$2&status=completed&per_page=1" \
+        --jq '.workflow_runs[0] | [.id, .conclusion, .html_url] | @tsv' 2>/dev/null || true)"
+      IFS=$'\t' read -r id conclusion url <<<"${answer%$'\r'}"
+      [ -n "${id:-}" ] && [ "$id" -gt "$run_id" ] && [ "$conclusion" = success ] || return 1
+      printf '%s\t%s\n' "$id" "$url"
+    }
+    # Green again where it broke. Or, for a break seen on a pull request into a stage (a sync or a
+    # promotion), green on the stage itself: nobody pushes to that pull request's branch again, so
+    # its own newer run never comes (Software Factory Manager #605 and #606, 02/12/2026: open an
+    # hour after dev and test were green).
+    where="$head_branch"
+    if ! green="$(newest_green "$head_branch" "$event")"; then
+      [ -n "$stage" ] && [ "$stage" != "$head_branch" ] && green="$(newest_green "$stage" push)" || continue
+      where="$stage"
+    fi
+    IFS=$'\t' read -r latest_id latest_url <<<"$green"
+    head_branch="$where"
 
     gh api "repos/${REPO}/issues/${issue}/comments" \
       -f body="CI on \`${head_branch}\` passed in [run ${latest_id}](${latest_url}) after the break this issue was opened for (run ${run_id}), so there is nothing left to fix. Closing; reopen it if the branch breaks the same way again." >/dev/null
