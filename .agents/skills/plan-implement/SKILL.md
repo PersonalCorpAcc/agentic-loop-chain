@@ -2,6 +2,11 @@
 name: plan-implement
 description: Implement tasks from a plan. OpenSpec-annotated tasks (from plan-propose) run as parallel subagent waves. Load when implementing a prepared plan. Invoked by the /plan-implement command (interactive) and the plan-run pipeline (autonomous).
 license: MIT
+metadata:
+  command: "true"
+  command-mode: "interactive"
+  command-with: "`start_from: branch` (the full protocol, including branch creation)"
+  command-arguments: "true"
 ---
 
 # Plan Apply
@@ -49,9 +54,11 @@ Before hydrating the Todo board, resolve every task's annotated worker. If any t
 **4. Worker context.** Before each wave, derive file-disjointness from `touches:` globs and `git diff`.
 
 <!-- KIT-OPTIMISATION-CODEGRAPH-START -->
+
 <!-- KIT-OPTIMISATION-CODEGRAPH-END -->
 
 <!-- KIT-OPTIMISATION-MEMORY-START -->
+
 <!-- KIT-OPTIMISATION-MEMORY-END -->
 
 **5. The wave loop.** Repeat until no tasks remain:
