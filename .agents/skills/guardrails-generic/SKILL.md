@@ -43,18 +43,23 @@ The marker sections below may contain instructions for selected optimization ski
 - Show progress when asked.
 
 <!-- KIT-GUARDRAILS-RTK-START -->
+
 <!-- KIT-GUARDRAILS-RTK-END -->
 
 <!-- KIT-GUARDRAILS-CODEGRAPH-START -->
+
 <!-- KIT-GUARDRAILS-CODEGRAPH-END -->
 
 <!-- KIT-GUARDRAILS-MEMORY-START -->
+
 <!-- KIT-GUARDRAILS-MEMORY-END -->
 
 <!-- KIT-GUARDRAILS-SIMPLE-ENGLISH-START -->
+
 <!-- KIT-GUARDRAILS-SIMPLE-ENGLISH-END -->
 
 <!-- KIT-GUARDRAILS-HUMANIZER-START -->
+
 <!-- KIT-GUARDRAILS-HUMANIZER-END -->
 
 ## Engineer workflow (when spawned)

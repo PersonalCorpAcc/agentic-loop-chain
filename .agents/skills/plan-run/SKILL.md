@@ -2,6 +2,9 @@
 name: plan-run
 description: Autonomous pipeline: explore, propose, apply, archive, then report; interactively also merge, push or open a PR. For loop-engineering. Invoked by the /plan-run command.
 license: MIT
+metadata:
+  command: "true"
+  command-arguments: "true"
 ---
 
 Run the full OpenSpec lifecycle without human interaction. This skill owns phase order, cross-phase gates, commits, and output. Each phase skill owns its procedure.
@@ -19,6 +22,7 @@ Move forward only when a phase returns its required result. On a hard failure, f
 Input: `$ARGUMENTS`
 
 <!-- KIT-OPTIMISATION-MEMORY-START -->
+
 <!-- KIT-OPTIMISATION-MEMORY-END -->
 
 ## Guarantees
