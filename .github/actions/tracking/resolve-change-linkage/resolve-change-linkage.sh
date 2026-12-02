@@ -12,6 +12,8 @@
 # that must not act on an unverified linkage can tell the difference rather than guess.
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "resolve-change-linkage: jq is not on PATH. Every comment would read as unparseable and the answer would be a silent 'no linkage'." >&2
@@ -41,10 +43,10 @@ marker_value() {
 # The newest App comment first: a re-implement updates the comment in place, but a
 # consumer that deleted one and let the loop write another has two.
 authored="$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}/comments" --paginate \
-  --jq "[.[]
+  --jq "${MARKERS_JQ} [.[]
     | select(.performed_via_github_app != null)
     | select((.user.login // \"\") | ascii_downcase == (\"${BOT_LOGIN:-}\" | ascii_downcase))
-    | select(.body | contains(\"<!-- implement-pr:\"))
+    | select(.body | ([marker_values(\"implement-pr\")] | length > 0))
     | .body] | last // empty" 2>/dev/null || true)"
 
 if [ -n "$authored" ]; then

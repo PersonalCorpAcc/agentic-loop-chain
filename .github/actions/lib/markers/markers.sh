@@ -20,6 +20,7 @@
 #   marker_values KIND          every value of KIND, in order, one per line
 #   marker_has KIND VALUE       exit 0 when the body carries KIND with exactly VALUE
 #   marker_numbers KIND VALUE   from a JSON array of {number, body}: each number whose body does
+#   marker_present KIND         exit 0 when the body carries the valueless `<!-- KIND -->`
 #   marker_line KIND VALUE      the marker as the App writes it (the writer)
 #   MARKERS_JQ                  the jq definitions, to compose into a filter of your own:
 #                               `jq "${MARKERS_JQ} .body | marker_values(\"implement-issue\")"`
@@ -35,18 +36,18 @@ def markers_fence_open: (capture("^ {0,3}(?<f>`{3,}|~{3,})")? | .f) // null;
 def markers_fence_close($fence):
   ((capture("^ {0,3}(?<f>`{3,}|~{3,})[ \\t]*$")? | .f) // null) as $f
   | $f != null and ($f[0:1] == $fence[0:1]) and (($f | length) >= ($fence | length));
-def marker_values($kind):
+def markers_lines:
   (if type == "string" then . else "" end | gsub("\r"; "") | split("\n")) as $lines
-  | (reduce $lines[] as $line ({fence: null, values: []};
+  | (reduce $lines[] as $line ({fence: null, out: []};
       if .fence == null then
         ($line | markers_fence_open) as $open
-        | if $open != null then .fence = $open
-          else (($line | capture("^ {0,3}<!-- " + $kind + ": (?<v>[^\\s>](?:[^>]*[^\\s>])?) -->[ \\t]*$")? | .v) // null) as $v
-            | if $v != null then .values += [$v] else . end
-          end
+        | if $open != null then .fence = $open else .out += [$line] end
       elif (.fence as $fence | $line | markers_fence_close($fence)) then .fence = null
-      else . end)).values[];
+      else . end)).out[];
+def marker_values($kind):
+  markers_lines | (capture("^ {0,3}<!-- " + $kind + ": (?<v>[^\\s>](?:[^>]*[^\\s>])?) -->[ \\t]*$")? | .v) // empty;
 def marker_has($kind; $value): any(marker_values($kind); . == $value);
+def marker_present($kind): any(markers_lines; test("^ {0,3}<!-- " + $kind + " -->[ \\t]*$"));
 '
 
 markers_kind() {
@@ -76,6 +77,12 @@ marker_numbers() {
   markers_kind "${1:-}" || return 2
   jq -r --arg kind "$1" --arg value "${2:-}" \
     "${MARKERS_JQ} .[]? | select((.body // \"\") | marker_has(\$kind; \$value)) | .number"
+}
+
+# Whether the body on stdin carries the valueless marker `<!-- KIND -->`, by the same rule.
+marker_present() {
+  markers_kind "${1:-}" || return 2
+  jq -Rse --arg kind "$1" "${MARKERS_JQ} marker_present(\$kind)" >/dev/null
 }
 
 # The marker as the App writes it: one line, nothing else on it.

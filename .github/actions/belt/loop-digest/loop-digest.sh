@@ -186,8 +186,8 @@ while [ "$page" -lt "$max_pages" ]; do
     verdicts_ok=false
     break
   fi
-  jq -c --arg from "$window_iso" "${DIGEST_JQ}"'
-    .[]? | select(by_loop and .created_at >= $from and ((.body // "") | contains("<!-- agent-merge-gate -->")))
+  jq -c --arg from "$window_iso" "${MARKERS_JQ}${DIGEST_JQ}"'
+    .[]? | select(by_loop and .created_at >= $from and ((.body // "") | marker_present("agent-merge-gate")))
     | (.body | capture("\\*\\*Verdict:\\*\\* *(?<w>[a-z]+)")? | .w) // empty' <<<"$chunk" >>"$verdicts_file"
   [ "$(jq 'length' <<<"$chunk")" -ge 100 ] || break
 done
