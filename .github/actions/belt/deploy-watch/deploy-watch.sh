@@ -17,6 +17,8 @@
 # Reads: REPO, GH_TOKEN, BOT_LOGIN, DEPLOY_ENVIRONMENTS (comma-separated), DEPLOY_BRANCH,
 #        DEPLOY_STALL_MINUTES, DEPLOY_EXPECT_MINUTES, DEPLOY_HEALTH_URL, REVIEW_LABEL, NOW (tests).
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 
 : "${REPO:?deploy-watch: REPO is required}"
 now="${NOW:-$(date -u +%s)}"
@@ -37,9 +39,9 @@ minutes_since() { echo $(( (now - $(date -u -d "$1" +%s)) / 60 )); }
 # The open deploy-break issue for one environment, written by the App or the workflow token.
 open_issue() {
   gh api "repos/$REPO/issues?state=open&per_page=100" --paginate \
-    --jq ".[] | select(.pull_request == null)
+    --jq "${MARKERS_JQ} .[] | select(.pull_request == null)
       | select((.user.login // \"\") == \"${loop_app}\" or (.user.login // \"\") == \"github-actions[bot]\")
-      | select((.body // \"\") | contains(\"<!-- deploy-break: $1 -->\")) | .number" | head -n 1
+      | select((.body // \"\") | marker_has(\"deploy-break\"; \"$1\")) | .number" | head -n 1
 }
 
 IFS=',' read -r -a environments <<<"${DEPLOY_ENVIRONMENTS:-}"
