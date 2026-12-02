@@ -23,7 +23,7 @@
 
 # The issue numbers of every marker in a body on stdin, in order, counting only a marker that
 # stands on a line of its own outside a fenced code block, which is the only way the App writes
-# one. A marker quoted in prose is not a link: loopscope PR #329 (for #318) described its
+# one. A marker quoted in prose is not a link: a served repository's PR #329 (for #318) described its
 # regression test as "carrying `<!-- implement-issue: 207 -->`", and the gate took #207, found it
 # was not labelled implement, and never assessed the pull request (22/11/2026).
 marker_issues() {

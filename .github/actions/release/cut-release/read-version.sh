@@ -10,7 +10,7 @@
 #
 # Every first release happens in a repository with no tag, no manifest version or no
 # pyproject.toml, so each read falls back to 0.0.0 rather than failing under `set -e`:
-# `git describe --tags` exits 128 with no tags (canary run 35383320082).
+# `git describe --tags` exits 128 with no tags (incident I-23).
 
 # shellcheck shell=bash
 

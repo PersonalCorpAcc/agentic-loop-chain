@@ -140,7 +140,7 @@ on:
   # no `needs:` of their own are hoisted (subject). protected_changes needs subject, so without
   # this entry activation read needs.protected_changes.outputs.requires_review before
   # protected_changes had started; the value was '' and the clause was always true
-  # (Pliny-Bot run 34042143350: activation finished 18 s before protected_changes began).
+  # (incident I-55).
   needs: [protected_changes, reserve]
 
 # Rung 4. Router has classified the event; identify-gate-subject validates PR ownership,
@@ -194,7 +194,7 @@ jobs:
       # the prompt body fails the whole workflow at `activation`, before the model runs.
       # That is latent until a repository turns auto-merge on, because with `off` the
       # prompt path is never rendered -- so the first adopter to enable the feature finds
-      # the gate cannot start at all (17/09/2026, canary PRs #7 and #9).
+      # the gate cannot start at all (incident I-56).
       #
       # Deciding here rather than in the prompt is also the right shape: which word the
       # agent is asked for is policy, and policy belongs in a deterministic job.
@@ -305,7 +305,7 @@ jobs:
   # the ones it was written for. The first version of this job had `if: needs.subject.outputs
   # .handover == 'true'` and did exactly that: the gate stopped assessing anything, and the
   # compile, the route matrix and the whole suite stayed green. Only a live run showed it
-  # (canary PR #100, 21/09/2026).
+  # (incident I-57).
   handover:
     needs: subject
     if: always()
@@ -313,7 +313,7 @@ jobs:
     permissions:
       # The checkout below needs it: an exhaustive permissions map leaves contents at none,
       # which a public repository forgives and a private one answers with "Repository not
-      # found" (release canary, 21/11/2026: five implement attempts read as an outage).
+      # found" (incident I-58).
       contents: read
       pull-requests: write
     steps:
@@ -1148,7 +1148,7 @@ safe-outputs:
   # it runs first: it pushed a flattened, single-parent commit with GITHUB_TOKEN while conclude
   # was still waiting, so the agent's merge commit was lost, the pull request stayed
   # conflicting, and GITHUB_TOKEN raises no events, so no CI ran on the new head and the belt
-  # stalled (Pliny-Bot run 34051821011). Staged runs everything and writes nothing; conclude
+  # stalled (incident I-59). Staged runs everything and writes nothing; conclude
   # applies the bundle and the comment with the App token, which does start CI.
   staged: true
   # A failed run is already a red run. An issue per failure buries the real backlog

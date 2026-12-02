@@ -9,8 +9,7 @@
 # dependent change is built on that branch, so that is where the blocker's code has to be. An
 # issue closes only when its change reaches the last stage, so on a multi-stage repository
 # waiting for the close held a dependent story for a whole promotion cycle, gates included,
-# after its blocker's code was already in the base branch (loopscope #458 behind #457,
-# 24/11/2026).
+# after its blocker's code was already in the base branch (incident I-11).
 #
 # Fails closed: a blocker whose state cannot be read is open, and a merged-pull-request list
 # that cannot be read counts as no merges. Exits non-zero when the body cannot be parsed, so a

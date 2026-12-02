@@ -11,8 +11,7 @@
 #   <!-- agent-retry-pending: <route> <credits|outage> -->
 #
 # and nothing else ever looked at it. Only label events start these routes, so the issue sat
-# with a comment promising a retry that never came (loopscope #265 and #268, 21/11/2026, twelve
-# hours). This is the "later" in that comment.
+# with a comment promising a retry that never came (incident I-05). This is the "later" in that comment.
 #
 # An issue is retried when, and only when:
 #   - it is open, carries the route's label, and carries none of the working, review or hold

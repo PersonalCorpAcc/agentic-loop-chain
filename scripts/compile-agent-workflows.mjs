@@ -24,7 +24,7 @@ function resolveGhPath() {
 // gh-aw folds a workflow's top-level `if:` into the activation job but computes activation.needs
 // on its own, so a compiled `if:` can read `needs.<job>` for a job activation never waits for.
 // GitHub does not reject that: the reference resolves to '' at runtime and the clause is silently
-// true (agent-merge-gate's protected_changes guard, Pliny-Bot run 34042143350). actionlint would
+// true (incident I-45). actionlint would
 // flag it, but it is deliberately not run on generated files (it does not model concurrency.queue
 // or job.workflow_*). This is the one check that reads the locks, and it needs no dependency:
 // gh-aw emits jobs at two spaces, job keys at four, list items at six.
@@ -99,7 +99,7 @@ function lintLock(file, text) {
 // gh aw compile leaves a lock alone when its frontmatter and body hashes still match the source.
 // This script then ran over a lock it had already patched: AGENTMEMORY_URL was inserted a second
 // time, the opencode install line was wrapped in itself, and the consumer freshness check could
-// never be clean (Pliny-Bot agentics-checks run 33963600563). The sentinel marks a processed
+// never be clean (incident I-46). The sentinel marks a processed
 // lock; a lock that carries it is linted and otherwise left as it is.
 const SENTINEL = "# post-processed by scripts/compile-agent-workflows.mjs; run it again and nothing changes";
 
@@ -231,9 +231,7 @@ const REWRITES = [
   {
     // "A failed run is already a red run": report-failure-as-issue: false and
     // GH_AW_REPORT_FAILED_JOBS: "false" were supposed to silence issue creation, but
-    // 0.87.5's engine-failure reporter files an "[aw] ... failed" issue anyway (seen as
-    // Pliny-Bot #57: an OOM-killed gate produced a fresh issue nobody needs, while the
-    // retry belt is the actual remediation). `if: false` keeps the step compiled but
+    // 0.87.5's engine-failure reporter files an "[aw] ... failed" issue anyway (incident I-47). `if: false` keeps the step compiled but
     // never runs it, so the failure stays visible in the run and in the belt's attempt
     // comment, and out of the issue tracker.
     id: "failed-jobs reporter off",
