@@ -298,6 +298,14 @@ Nothing on \`${later}\` was touched, and nothing on \`${earlier}\` is removed by
       *",${earlier},"*) may_arm=true ;;
     esac
   fi
+  # A history-only synchronisation (no commit missing by content, so the merge changes no file)
+  # carries nothing for a person to review: it only joins the histories. Waiting for one left a
+  # green, empty pull request open every time a stage moved (Software Factory Manager #628, #629
+  # and #641, 02/12/2026). It is armed whatever the policy; the forge's own rules -- a required
+  # review, a required check -- still hold it until they are met.
+  if [ "${#to_pick[@]}" -eq 0 ]; then
+    may_arm=true
+  fi
 
   if [ -n "${new_pr:-}" ] && [ "$may_arm" != true ]; then
     note "#${new_pr} waits for a person: this repository does not merge into ${earlier} unattended (autoMerge.mode=${AUTO_MERGE_MODE:-off}, targets=${AUTO_MERGE_TARGETS:-none}). Until it lands, a branch cut from ${later} cannot be merged into ${earlier}."
