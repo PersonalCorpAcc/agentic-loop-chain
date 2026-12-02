@@ -23,7 +23,7 @@ This is the `repo-verify` capability of the loop's contract. It verifies and rep
 ## Step 2: Determine changed scope
 
 1. Read `.opencode/source-roots.json` when it exists. Use its non-empty `roots` array; otherwise use the repository root.
-2. Inspect `git diff` against the branch base and the working tree. Map every changed path to a configured root and discovered project.
+2. Inspect `git diff` against the base and the working tree. The base is the commit this work started from: `START_HEAD` when `plan-run` recorded one, otherwise the commit where this branch left the local branch it was cut from. Find it from local refs only, so a detached HEAD in a sandbox still has one. Map every changed path to a configured root and discovered project.
 3. Discover every project in every configured source root. Read each project's manifest, scripts, test configuration, CI configuration, and applicable guardrail instructions.
 4. Build a check matrix. Include every discovered project's repository-defined immutable dependency install or restore command, build command, and test command, even when that project is untouched. Add changed-scope lint, typecheck, migration, generated-artifact, documentation, evidence, and required repository-wide checks from loaded guardrails.
 

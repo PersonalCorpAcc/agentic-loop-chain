@@ -1,6 +1,6 @@
 ---
 name: plan-run
-description: Autonomous pipeline: explore, propose, apply, archive, then report; interactively also merge, push or open a PR. For loop-engineering. Invoked by the /plan-run command.
+description: Autonomous pipeline: explore, propose, implement, archive, then report; interactively also merge, push or open a PR. For loop-engineering. Invoked by the /plan-run command.
 license: MIT
 metadata:
   command: "true"
@@ -11,7 +11,7 @@ Run the full OpenSpec lifecycle without human interaction. This skill owns phase
 
 Keep this checklist visible:
 
-`explore · propose · apply · verify · archive · output · report`
+`explore · propose · implement · verify · archive · output · report`
 
 Move forward only when a phase returns its required result. On a hard failure, follow the [failure policy](failure-policy.md). Continue after each phase skill returns; the run ends only after every checklist item is complete, and the very last line printed is always the [outcome line](outcome-line.md).
 
@@ -90,11 +90,11 @@ git add -- <each listed file> && git commit -m "propose: {title} ({change-id})"
 
 Tick `propose` when the proposal commit exists.
 
-## Phase 4: Apply and verify
+## Phase 4: Implement and verify
 
 Load `plan-implement` in autonomous mode with `start_from: load-plan`, which skips its branch step and uses the current HEAD, named or detached. It owns worker resolution, subagent waves, commits, verification, and re-waves. Its commits stage only the paths each task group wrote.
 
-Require it to return every task complete and `VERIFIED`, then load `repo-verify`. Tick `apply` and `verify` only when both phases return `VERIFIED`.
+Require it to return every task complete and `VERIFIED`, then load `repo-verify`. Tick `implement` and `verify` only when both phases return `VERIFIED`.
 
 ## Phase 5: Archive
 

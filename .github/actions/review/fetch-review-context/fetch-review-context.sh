@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/review/fetch-review-context/fetch-review-context.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/review/fetch-review-context/fetch-review-context.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Everything apply-review's agent reads about a pull request's review, written to disk before it
 # starts. A reviewer often makes one point across several comments, so the agent needs the whole

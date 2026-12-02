@@ -9,7 +9,7 @@ outcome=<succeeded|failed|refused> phase=<none|explore|propose|implement|verify|
 | Field | Rule |
 |---|---|
 | `outcome` | `refused` only before any write was made; `failed` after at least the preconditions passed; `succeeded` when every checklist item is ticked |
-| `phase` | the last phase whose tick was recorded; `none` when refused |
+| `phase` | the last phase whose tick was recorded, by its checklist name; `output` is a step, not a phase, so after its tick the phase is still `archive`; `none` when refused |
 | `change` | the change identifier once the proposal is committed, else `none` |
 | `commits` | commits this run made on HEAD (`git log START_HEAD..HEAD`) |
 | `reason` | `-` on `succeeded`; otherwise exactly one token from the list below |

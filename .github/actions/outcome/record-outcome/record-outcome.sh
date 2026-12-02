@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/record-outcome/record-outcome.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/record-outcome/record-outcome.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -171,8 +171,22 @@ line="outcome=${OUTCOME} route=${ROUTE} subject=${SUBJECT} reason=${REASON}"
 # every outcome is an annotation, `acted` included, so a collector reads one check run's
 # annotations instead of downloading and scraping job logs -- the most expensive call the forge
 # offers, and the one the rate limit runs out on.
+#
+# The message is escaped as the workflow-command rules require (`%`, carriage return and line
+# feed as `%25`, `%0D`, `%0A`), and the forge decodes it into the annotation. Unescaped, a newline
+# in the detail ended the annotation and left the rest as a plain log line, and a `%` could be
+# decoded into something the detail never said (audit 03 G5, 007 T174). The summary above keeps
+# the text as written: it is Markdown, not a command.
+escape_data() {
+  local value="$1"
+  value="${value//%/%25}"
+  value="${value//$'\r'/%0D}"
+  value="${value//$'\n'/%0A}"
+  printf '%s' "$value"
+}
+message="$(escape_data "${line}${DETAIL:+ -- }${DETAIL}")"
 case "$OUTCOME" in
-  handed-to-human) echo "::warning::${line}${DETAIL:+ -- }${DETAIL}" ;;
-  failed) echo "::error::${line}${DETAIL:+ -- }${DETAIL}" ;;
-  *) echo "::notice::${line}${DETAIL:+ -- }${DETAIL}" ;;
+  handed-to-human) echo "::warning::${message}" ;;
+  failed) echo "::error::${message}" ;;
+  *) echo "::notice::${message}" ;;
 esac
