@@ -40,6 +40,8 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 # shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
@@ -57,19 +59,20 @@ retry_route() {
         --jq '.[] | [.created_at, .body] | @json' 2>/dev/null | tail -n 1 || true)"
       [ -n "$newest" ] || continue
       body="$(jq -r '.[1]' <<<"$newest")"
-      case "$body" in *"<!-- agent-retry-pending: ${route} "*) ;; *) continue ;; esac
+      lane="$(marker_values agent-retry-pending <<<"$body" | sed -n "s/^${route} //p" | tail -n 1)"
+      [ -n "$lane" ] || continue
 
       at="$(jq -r '.[0]' <<<"$newest")"
       age=$(( (now - $(date -u -d "$at" +%s)) / 60 ))
       wait_minutes="$RETRY_AFTER_MINUTES"
-      case "$body" in *"<!-- agent-retry-pending: ${route} configuration -->"*) wait_minutes=$(( ${CONFIG_RETRY_HOURS:-24} * 60 )) ;; esac
+      [ "$lane" != configuration ] || wait_minutes=$(( ${CONFIG_RETRY_HOURS:-24} * 60 ))
       if [ "$age" -lt "$wait_minutes" ]; then
         echo "#$issue: ${route} retry pending, ${age}m of ${wait_minutes}m waited."
         continue
       fi
 
       outages="$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" --paginate \
-        --jq ".[] | select(.body | contains(\"<!-- agent-retry-pending: ${route} outage -->\")) | .id" 2>/dev/null | grep -c . || true)"
+        --jq "${MARKERS_JQ} .[] | select(.body | marker_has(\"agent-retry-pending\"; \"${route} outage\")) | .id" 2>/dev/null | grep -c . || true)"
       if [ "${outages:-0}" -ge "$RETRY_ATTEMPTS" ]; then
         echo "#$issue: ${route} ended without an outcome ${outages} times; handing it to a person."
         gh issue edit "$issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
@@ -100,7 +103,7 @@ slow_lane() {
         --jq '.[] | [.created_at, .body] | @json' 2>/dev/null | tail -n 1 || true)"
       [ -n "$newest" ] || continue
       body="$(jq -r '.[1]' <<<"$newest")"
-      case "$body" in *"<!-- agent-retry-exhausted: ${route} -->"*) ;; *) continue ;; esac
+      marker_has agent-retry-exhausted "$route" <<<"$body" || continue
       at="$(jq -r '.[0]' <<<"$newest")"
       age=$(( (now - $(date -u -d "$at" +%s)) / 86400 ))
       if [ "$age" -lt "$SLOW_RETRY_DAYS" ]; then
