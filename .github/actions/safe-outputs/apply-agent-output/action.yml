@@ -1,0 +1,54 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/safe-outputs/apply-agent-output/action.yml. Profile digest: 666d8028b8eb. Update with software-factory update --force; consumer edits may be overwritten.
+name: Apply agent output
+description: Download the agent artifact, push its bundle when asked and post its comments, so every worker concludes the same way. Labels, issue creation, closing and merging are the workflow's own deterministic steps, never the agent's (the steps that applied them were reachable by no caller, and were removed on 01/12/2026).
+inputs:
+  token:
+    description: GitHub token the writes are made with.
+    required: true
+  artifact-name:
+    description: >-
+      Name of the agent artifact. Callers pass the activation job's artifact_prefix output
+      followed by "agent"; gh-aw derives that prefix from the workflow's inputs, so it is
+      non-empty for every workflow_call worker and the bare name never resolves.
+    required: true
+  push-to-branch:
+    description: Apply push_to_pull_request_branch items.
+    required: false
+    default: 'false'
+  pr-number:
+    description: The pull request a push_to_pull_request_branch item belongs to. Required when push-to-branch is true; the branch is resolved from it (FR-063).
+    required: false
+    default: ''
+  comment-target:
+    description: When set, every add_comment is posted here whatever number the agent gave it.
+    required: false
+    default: ''
+outputs:
+  item-count:
+    description: Number of items the agent produced.
+    value: ${{ steps.output.outputs.item-count }}
+runs:
+  using: composite
+  steps:
+    - name: Download agent output
+      id: output
+      uses: ./.github/actions/safe-outputs/download-agent-output
+      with:
+        artifact-name: ${{ inputs.artifact-name }}
+
+    - name: Push to pull request branch
+      if: inputs.push-to-branch == 'true' && steps.output.outputs.item-count != '0'
+      uses: ./.github/actions/safe-outputs/push-agent-branch
+      with:
+        output-file: ${{ steps.output.outputs.output-file }}
+        bundle-file: ${{ steps.output.outputs.bundle-file }}
+        pr-number: ${{ inputs.pr-number }}
+        token: ${{ inputs.token }}
+
+    - name: Post agent comments
+      if: steps.output.outputs.item-count != '0'
+      uses: ./.github/actions/safe-outputs/apply-agent-comments
+      with:
+        output-file: ${{ steps.output.outputs.output-file }}
+        token: ${{ inputs.token }}
+        target: ${{ inputs.comment-target }}

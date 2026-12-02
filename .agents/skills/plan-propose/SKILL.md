@@ -17,6 +17,7 @@ This is the `plan-propose` capability of the loop's contract. It turns a work it
 The caller provides:
 - A work item URL, issue key, or direct feature description. Exploration findings may accompany it; incorporate them.
 - Optionally a mode (see below). Default: `interactive`.
+- Optionally `refined: true`, from `plan-run`, when the work item already carries acceptance criteria and affected artifacts.
 
 ## Modes
 
@@ -48,13 +49,11 @@ If any change folder exists in `openspec/changes/` (names vary by platform: `gh-
 
 Autonomous mode: do not call the `question` tool; treat the answer as `continue` and proceed.
 
-## Step 0.b: Load proposal skill
-
-If a work item URL or issue key is provided (GitHub Issue, Azure DevOps work item, Jira issue, or browser-based backlog): load `@userstory` skill and fetch the work item before continuing. Backlog platform is set in `.opencode/harness.json` -> `platform.backlog`. If backlog platform is `none`, skip this step and work from direct input.
-
 ## Step 1: Generate the proposal in memory
 
 Load `@openspec-propose` skill and follow its instructions to generate proposal.md, specs, and tasks.md. Do not write them to disk yet. Build the complete proposal content in your context.
+
+With `refined: true`, the work item is the proposal: generate no specs. Build `proposal.md` from the work item, `tasks.md` with one task per acceptance criterion or artifact group, and `.openspec.yaml` with `skip_specs: true`. Step 2 still applies to every task.
 
 ## Step 2: Enrich task assignments
 
@@ -104,6 +103,7 @@ Write the proposal files to `openspec/changes/{change-slug}/`:
 - `proposal.md`: the change description and rationale
 - `specs/`: any spec files generated
 - `tasks.md`: the enriched task list with agent annotations
+- `.openspec.yaml`: only with `refined: true`, holding `skip_specs: true`
 
 ## Step 5: Stop (stop)
 

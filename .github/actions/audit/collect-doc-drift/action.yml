@@ -1,0 +1,49 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/audit/collect-doc-drift/action.yml. Profile digest: 666d8028b8eb. Update with software-factory update --force; consumer edits may be overwritten.
+name: Collect documentation drift
+description: |
+  Scans the repository's Markdown for relative links whose target is gone and for backticked
+  repository paths that no longer exist, and writes the facts to the agent's folder before the
+  documentation audit starts (feature 009 FR-028). Deterministic; no forge call, no model.
+inputs:
+  root:
+    description: The repository checkout to scan.
+    required: false
+    default: .
+  output-path:
+    description: Where the JSON facts are written.
+    required: false
+    default: /tmp/gh-aw/agent/doc-drift.json
+  ignore:
+    description: Document path globs to skip, one per line. Changelogs cite history, and the loop's and the kit's managed files are not the repository's documentation.
+    required: false
+    default: |
+      *CHANGELOG.md
+      .github/*
+      .agents/*
+      .opencode/*
+  max-findings:
+    description: The most findings of each kind written out; the totals are always exact.
+    required: false
+    default: "200"
+outputs:
+  findings:
+    description: Broken links and missing cited paths together.
+    value: ${{ steps.scan.outputs.findings }}
+  broken-links:
+    description: Relative links whose target is not in the tree.
+    value: ${{ steps.scan.outputs.broken-links }}
+  missing-paths:
+    description: Backticked repository paths that are not in the tree.
+    value: ${{ steps.scan.outputs.missing-paths }}
+runs:
+  using: composite
+  steps:
+    - name: Scan the Markdown for drift
+      id: scan
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        OUTPUT: ${{ inputs.output-path }}
+        IGNORE: ${{ inputs.ignore }}
+        MAX_FINDINGS: ${{ inputs.max-findings }}
+      run: bash "${GITHUB_ACTION_PATH}/collect-doc-drift.sh"
