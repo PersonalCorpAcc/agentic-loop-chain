@@ -9,6 +9,8 @@
 # MOVED (the stage that merged), STAGES (comma-separated, first stage first), DEFAULT_BRANCH.
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 case ",${STAGES}," in
   *",${MOVED},"*) ;;
   *)
@@ -25,7 +27,4 @@ if [ "$MOVED" = "$first" ]; then
   exit 0
 fi
 echo "${MOVED} moved, so the stages below it may no longer descend from it; carrying down."
-gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" \
-  --method POST \
-  -f ref="$DEFAULT_BRANCH" \
-  -f "inputs[operation]=sync-stages"
+dispatch_route sync-stages
