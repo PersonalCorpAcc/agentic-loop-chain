@@ -11,6 +11,8 @@
 # updated, so a re-implement replaces the link rather than leaving two.
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "record-change-linkage: jq is not on PATH, so the existing comment cannot be found and a duplicate would be posted instead." >&2
@@ -35,7 +37,7 @@ printf '%s' "$COMMENT_BODY" >/tmp/change-linkage-body.md
 # A human's comment carrying the same marker is left exactly where it is: it is not this
 # App's to edit, and overwriting it would hide what somebody said.
 existing="$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}/comments" --paginate \
-  --jq "[.[] | select(.performed_via_github_app != null) | select(.body | contains(\"<!-- ${MARKER_KEY}:\")) | .id] | last // empty")"
+  --jq "${MARKERS_JQ} [.[] | select(.performed_via_github_app != null) | select(.body | ([marker_values(\"${MARKER_KEY}\")] | length > 0)) | .id] | last // empty")"
 
 if [ -n "$existing" ]; then
   gh api --method PATCH "repos/${REPO}/issues/comments/${existing}" \
