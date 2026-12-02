@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/sweep-bot-pull-requests.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/sweep-bot-pull-requests.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The belt's pull request sweep (moved out of the router's inline script, FR-174): for
 # every open, non-draft bot pull request on this repository, approve its CI runs that wait for
@@ -78,7 +78,8 @@ gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
       # `set -u` turned into the end of the whole sweep for the first such pull request.
       while IFS= read -r carried_issue; do
         [ -n "$carried_issue" ] || continue
-        gh issue edit "$carried_issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
+        gh issue edit "$carried_issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 ||
+          echo "::warning::#${carried_issue}: could not add ${REVIEW_LABEL}."
       done < <(pr_issues "$pr_number")
       echo "::warning::PR #$pr_number head $head_sha has no completed $CI_WORKFLOW_NAME run after ${waited}m; handed to a human."
       continue

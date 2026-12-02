@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/retry-pending/restart-orphans.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/retry-pending/restart-orphans.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Start implement or refine work that nothing else will ever start (FR-132; FR-140 for refine).
 # The belt runs this after retry-pending, on every pass, once per route: ROUTE is
@@ -119,8 +119,10 @@ while IFS=$'\t' read -r issue updated; do
   restarts="$(tac <<<"$bodies" | awk -v m="agent-orphan-restart: ${route}" 'index($0, m) { n++; next } NF { exit } END { print n + 0 }')"
   if [ "${restarts:-0}" -ge "$RETRY_ATTEMPTS" ]; then
     echo "#$issue: restarted ${restarts} times with nothing to show; handing it to a person."
-    gh issue edit "$issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
-    gh issue comment "$issue" --repo "$REPO" --body "${Route} was started on this issue ${restarts} times after it was found with nothing working on it, and nothing came of any of them, so it is no longer restarted. The issue now carries \`${REVIEW_LABEL}\`; remove it and re-add \`${label}\` to try again." >/dev/null 2>&1 || true
+    gh issue edit "$issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 ||
+      echo "::warning::#${issue}: could not add ${REVIEW_LABEL}, so nothing hands it to a person and the next sweep restarts it again."
+    gh issue comment "$issue" --repo "$REPO" --body "${Route} was started on this issue ${restarts} times after it was found with nothing working on it, and nothing came of any of them, so it is no longer restarted. The issue now carries \`${REVIEW_LABEL}\`; remove it and re-add \`${label}\` to try again." >/dev/null 2>&1 ||
+      echo "::warning::#${issue}: could not say why it is no longer restarted."
     continue
   fi
   if run_in_flight issue "$issue"; then
