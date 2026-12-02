@@ -18,6 +18,7 @@ out="${GITHUB_OUTPUT:-/dev/stdout}"
 TRANSIENT='Failed to FinalizeArtifact|Failed to make request after [0-9]+ attempts|Unexpected token .<.|is not valid JSON|50[234] (Bad Gateway|Service Unavailable|Gateway Time-?out)|ECONNRESET|ETIMEDOUT|socket hang up|secondary rate limit'
 
 kind=configuration
+# shellcheck disable=SC2016 # $failed is a jq variable, not a shell one
 read -r job_id failed artefact_only <<<"$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
   --jq '[.jobs[] | select(.name == "activation")] | last // empty
         | [.steps[]? | select(.conclusion == "failure") | .name] as $failed
