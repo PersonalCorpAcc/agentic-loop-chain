@@ -95,11 +95,12 @@ Automated ${route} ended without an outcome ${outages} times in a row, each time
 # The slow lane: once a budget is spent, one more try every SLOW_RETRY_DAYS.
 slow_lane() {
   local route="$1" issue newest at body age
-  [ "${SLOW_RETRY_DAYS:-0}" -gt 0 ] && [ "${SLOW_RETRIES_PER_SWEEP:-0}" -gt 0 ] || return 0
+  local slow_days="${SLOW_RETRY_DAYS:-7}" slow_per_sweep="${SLOW_RETRIES_PER_SWEEP:-3}"
+  [ "$slow_days" -gt 0 ] && [ "$slow_per_sweep" -gt 0 ] || return 0
   # Process substitution, not a pipe: the count of slow retries must outlive the loop.
     while IFS= read -r issue; do
       case "$issue" in '' | *[!0-9]*) continue ;; esac
-      [ "$slow_started" -lt "$SLOW_RETRIES_PER_SWEEP" ] || { echo "Slow lane: ${SLOW_RETRIES_PER_SWEEP} started this sweep; the rest wait for the next."; return 0; }
+      [ "$slow_started" -lt "$slow_per_sweep" ] || { echo "Slow lane: ${slow_per_sweep} started this sweep; the rest wait for the next."; return 0; }
       newest="$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" --paginate \
         --jq '.[] | [.created_at, .body] | @json' 2>/dev/null | tail -n 1 || true)"
       [ -n "$newest" ] || continue
@@ -107,8 +108,8 @@ slow_lane() {
       marker_has agent-retry-exhausted "$route" <<<"$body" || continue
       at="$(jq -r '.[0]' <<<"$newest")"
       age=$(( (now - $(date -u -d "$at" +%s)) / 86400 ))
-      if [ "$age" -lt "$SLOW_RETRY_DAYS" ]; then
-        echo "#$issue: ${route} budget spent; slow retry in $(( SLOW_RETRY_DAYS - age )) day(s)."
+      if [ "$age" -lt "$slow_days" ]; then
+        echo "#$issue: ${route} budget spent; slow retry in $(( slow_days - age )) day(s)."
         continue
       fi
       if run_in_flight any "$issue"; then
