@@ -76,6 +76,9 @@ readonly REASONS=(
   fix-requested
   ci-recovered
   ci-break-failed
+  # The break was transient (a rate limit, a download that timed out), so its failed jobs were
+  # re-run instead of an issue being opened.
+  ci-transient-rerun
   # A person's push to a stage branch left open agent pull requests conflicting, and the merged
   # pull request it came from (or the commit) was told which; or that push was told already; or
   # it conflicted nothing (T236).

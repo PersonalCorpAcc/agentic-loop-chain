@@ -48,21 +48,11 @@ label="${ROUTE_LABEL:-${IMPLEMENT_LABEL:-implement}}"
 marker="<!-- agent-orphan-restart: ${route} -->"
 Route="$(tr '[:lower:]' '[:upper:]' <<<"${route:0:1}")${route:1}"
 
-# The same pre-filter as retry-pending's (decision D4): the worker's own eligibility check and
-# concurrency group make a duplicate harmless; this only avoids starting one.
-run_in_flight() {
-  local issue="$1" status live
-  for status in queued in_progress waiting pending requested; do
-    live=$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?status=$status&per_page=100" \
-      --jq "[.workflow_runs[] | select((.display_title | endswith(\"(#${issue})\")) or (.display_title | endswith(\": #${issue}\")))] | length" 2>/dev/null || echo 1)
-    [ "${live:-1}" -eq 0 ] || return 0
-  done
-  return 1
-}
-
 # labeller_trusted, loop_change_heads and has_change_for are the shared rules (FR-159).
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 # The blockers that have not landed (FR-151: closed, or merged into BASE_BRANCH). Called in a
 # command substitution, where errexit does not reach: a parser that cannot run counts as a
@@ -132,7 +122,7 @@ while IFS=$'\t' read -r issue updated; do
     gh issue comment "$issue" --repo "$REPO" --body "${Route} was started on this issue ${restarts} times after it was found with nothing working on it, and nothing came of any of them, so it is no longer restarted. The issue now carries \`${REVIEW_LABEL}\`; remove it and re-add \`${label}\` to try again." >/dev/null 2>&1 || true
     continue
   fi
-  if run_in_flight "$issue"; then
+  if run_in_flight issue "$issue"; then
     echo "#$issue: a run for it is already in flight."
     continue
   fi
@@ -140,12 +130,11 @@ while IFS=$'\t' read -r issue updated; do
   # Refine runs a second pass once it has already spoken on the issue (its own marker).
   mode=()
   if [ "$route" = refine ]; then
-    case "$bodies" in *"<!-- agent-refine -->"*) mode=(-f "inputs[mode]=rerefine") ;; *) mode=(-f "inputs[mode]=first") ;; esac
+    case "$bodies" in *"<!-- agent-refine -->"*) mode=("mode=rerefine") ;; *) mode=("mode=first") ;; esac
   fi
 
   echo "#$issue: asks for ${route}, idle ${idle}m with nothing working on it and no marker; starting it."
-  if gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-    -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=${route}" -f "inputs[issue-number]=${issue}" "${mode[@]}" >/dev/null; then
+  if dispatch_route "$route" "issue-number=${issue}" "${mode[@]}"; then
     gh issue comment "$issue" --repo "$REPO" --body "${marker}
 This issue asked for ${route} and nothing was working on it: no run, and nothing scheduled to start one for ${idle} minutes. ${Route} has been started again." >/dev/null 2>&1 || true
   else

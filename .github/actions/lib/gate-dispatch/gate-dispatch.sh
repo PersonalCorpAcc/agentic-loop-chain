@@ -26,6 +26,8 @@
 # pr_issues: every issue a pull request carries, one rule (FR-030, FR-056).
 # shellcheck source=SCRIPTDIR/../../tracking/resolve-pr-issue/resolve-pr-issue.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 # GitHub computes mergeability on demand. The first read of a pull request nobody has opened
 # recently answers UNKNOWN while it works the answer out in the background, so reading once
@@ -296,18 +298,11 @@ dispatch_gate_if_due() {
   # 23/11/2026, where `unknown` was sent and both sweeps died on it).
   local conclusion_input=()
   case "$ci_conclusion" in
-    success | failure | action_required) conclusion_input=(-f "inputs[ci-conclusion]=$ci_conclusion") ;;
+    success | failure | action_required) conclusion_input=("ci-conclusion=$ci_conclusion") ;;
   esac
   # One refused dispatch must not end the sweep: every pull request after it would never be
   # looked at, which is how a whole board sits still behind one bad pull request (FR-131).
-  if ! gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" \
-    --method POST \
-    -f ref="$DEFAULT_BRANCH" \
-    -f "inputs[operation]=merge-gate" \
-    -f "inputs[pr-number]=$pr" \
-    "${conclusion_input[@]}" \
-    -f "inputs[ci-run-id]=$ci_run_id" \
-    -f "inputs[attempts_so_far]=$attempts"; then
+  if ! dispatch_route merge-gate "pr-number=$pr" "${conclusion_input[@]}" "ci-run-id=$ci_run_id" "attempts_so_far=$attempts"; then
     echo "::error::The merge-gate dispatch for PR #$pr was refused; the sweep goes on to the next pull request."
   fi
   return 0

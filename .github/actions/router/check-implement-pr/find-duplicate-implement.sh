@@ -13,6 +13,9 @@
 
 set -euo pipefail
 
+# shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
+
 # A refine-to-implement transition emits two label events (the implement label, then the
 # worker re-adding its working label) and each one classifies to implement. The older router run
 # wins: a younger run that finds an older live implement route for the same issue skips
@@ -43,7 +46,7 @@ for st in in_progress queued; do
   dupes=$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?status=$st&per_page=100" --jq "[.workflow_runs[]
       | select(.id < $GITHUB_RUN_ID and (.id | tostring) != \"${RETRY_OF:-}\")
       | select(
-          ((.display_title | startswith(\"Working (Implement)\")) and ((.display_title | endswith(\"(#${ISSUE_NUMBER})\")) or (.display_title | endswith(\": #${ISSUE_NUMBER}\"))))
+          ($(run_title_test implement "$ISSUE_NUMBER"))
           or
           ((.display_title | contains(\"implement label on #${ISSUE_NUMBER} by\")) and (.display_title | endswith(\"[bot]\")))
         )
