@@ -2,6 +2,8 @@
 name: repo-audit
 description: Audit every configured repository source root against the fullstack engineer's abilities and guardrails. Read-only. Invoked by the /repo-audit command.
 license: MIT
+metadata:
+  command: "true"
 ---
 
 # Repo Audit
