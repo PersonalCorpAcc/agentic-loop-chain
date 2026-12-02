@@ -33,7 +33,7 @@
 set -euo pipefail
 
 # patch_ids_of, shared with promote-change (deep review X-07).
-# shellcheck source=../../lib/stages/stages.sh
+# shellcheck source=SCRIPTDIR/../../lib/stages/stages.sh
 . "${GITHUB_ACTION_PATH}/../../lib/stages/stages.sh"
 
 : "${REPO:?sync-stages: REPO is required}"
