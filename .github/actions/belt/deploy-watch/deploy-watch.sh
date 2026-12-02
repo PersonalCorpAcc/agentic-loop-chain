@@ -25,6 +25,12 @@ now="${NOW:-$(date -u +%s)}"
 stall="${DEPLOY_STALL_MINUTES:-30}"
 expect="${DEPLOY_EXPECT_MINUTES:-60}"
 branch="${DEPLOY_BRANCH:-}"
+# Absent, the repository's default branch (008 FR-002); the installer already names the release
+# stage under a chain. An unreadable answer leaves it empty, which skips the head check.
+if [ -z "$branch" ]; then
+  branch="$(gh api "repos/$REPO" --jq '.default_branch // empty' 2>/dev/null || true)"
+  [ -n "$branch" ] || echo "::warning::deploy-watch: could not read the default branch; the branch-head check is skipped."
+fi
 review="${REVIEW_LABEL:-review}"
 loop_app="${BOT_LOGIN:-}"
 

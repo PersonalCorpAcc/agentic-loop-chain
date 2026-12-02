@@ -54,7 +54,7 @@ runs:
           // comparison, never a count of runs: a late, missed or doubled run changes nothing.
           // The report stays open; a person who wants it counted again removes the label.
           const staleLabel = (process.env.STALE_LABEL ?? '').trim();
-          const staleDays = Number(process.env.STALE_DAYS ?? '0');
+          const staleDays = Number(process.env.STALE_DAYS ?? '14');
           const now = Number(process.env.STALE_NOW_MS || Date.now());
           const labelNames = (issue) => (issue.labels ?? []).map((label) => typeof label === 'string' ? label : label.name);
           const keep = async (report) => {

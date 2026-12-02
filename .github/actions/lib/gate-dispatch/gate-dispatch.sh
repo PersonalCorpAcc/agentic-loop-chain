@@ -163,10 +163,10 @@ gate_attempts_since() {
 # only while the run is young; the whole run once the earlier jobs' artefacts may have expired.
 # Prints what it did and returns 0 when it re-ran.
 rerun_if_runner_lost() {
-  local pr="$1" run_id="$2" attempt created age_hours lost scope
-  [ "${CI_RERUNS:-0}" -gt 0 ] && [ -n "$run_id" ] || return 1
+  local pr="$1" run_id="$2" attempt created age_hours lost scope reruns="${CI_RERUNS:-2}"
+  [ "$reruns" -gt 0 ] && [ -n "$run_id" ] || return 1
   read -r attempt created <<<"$(gh api "repos/$REPO/actions/runs/$run_id" --jq '"\(.run_attempt // 1) \(.created_at // "")"' 2>/dev/null || true)"
-  [ -n "${attempt:-}" ] && [ "$attempt" -le "$CI_RERUNS" ] || return 1
+  [ -n "${attempt:-}" ] && [ "$attempt" -le "$reruns" ] || return 1
   lost="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
     --jq '[.jobs[] | select(.conclusion == "failure") | select(([.steps[]? | select(.conclusion == "failure")] | length) == 0)] | length' 2>/dev/null || echo 0)"
   [ "${lost:-0}" -gt 0 ] || return 1
@@ -175,7 +175,7 @@ rerun_if_runner_lost() {
   scope=rerun-failed-jobs
   [ "$age_hours" -lt "${CI_RERUN_WHOLE_AFTER_HOURS:-6}" ] || scope=rerun
   if gh api --method POST "repos/$REPO/actions/runs/$run_id/$scope" >/dev/null 2>&1; then
-    echo "PR #$pr: CI run $run_id lost its runner (attempt $attempt of $((CI_RERUNS + 1))); re-ran it ($scope) instead of dispatching the gate."
+    echo "PR #$pr: CI run $run_id lost its runner (attempt $attempt of $((reruns + 1))); re-ran it ($scope) instead of dispatching the gate."
     return 0
   fi
   echo "::warning::PR #$pr: CI run $run_id lost its runner, and the re-run was refused; the gate will look at it."
@@ -187,7 +187,8 @@ rerun_if_runner_lost() {
 # on the pull request is repairing the base in the wrong place, so it waits. Returns 0 to wait.
 base_is_red_alike() {
   local pr="$1" run_id="$2" base base_run base_created ours theirs age_hours
-  [ "${RED_BASE_WAIT_HOURS:-0}" -gt 0 ] && [ -n "$run_id" ] || return 1
+  local wait_hours="${RED_BASE_WAIT_HOURS:-2}"
+  [ "$wait_hours" -gt 0 ] && [ -n "$run_id" ] || return 1
   base="$(gh pr view "$pr" --repo "$REPO" --json baseRefName --jq '.baseRefName' 2>/dev/null || true)"
   [ -n "$base" ] || return 1
   read -r base_run base_created <<<"$(gh api "repos/$REPO/actions/runs?branch=$base&event=push&status=completed&per_page=20" \
@@ -195,11 +196,11 @@ base_is_red_alike() {
     awk '$3 == "failure" { print $1, $2 }' || true)"
   [ -n "${base_run:-}" ] || return 1
   age_hours=$(( ($(date -u +%s) - $(date -u -d "$base_created" +%s)) / 3600 ))
-  [ "$age_hours" -lt "$RED_BASE_WAIT_HOURS" ] || return 1
+  [ "$age_hours" -lt "$wait_hours" ] || return 1
   ours="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .name' 2>/dev/null | sort -u)"
   theirs="$(gh api "repos/$REPO/actions/runs/$base_run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | .name' 2>/dev/null | sort -u)"
   [ -n "$ours" ] && [ -z "$(comm -23 <(printf '%s\n' "$ours") <(printf '%s\n' "$theirs"))" ] || return 1
-  echo "PR #$pr fails as its base $base does (run $base_run, ${age_hours}h ago); waiting up to ${RED_BASE_WAIT_HOURS}h for the base rather than spending a gate attempt."
+  echo "PR #$pr fails as its base $base does (run $base_run, ${age_hours}h ago); waiting up to ${wait_hours}h for the base rather than spending a gate attempt."
   return 0
 }
 
