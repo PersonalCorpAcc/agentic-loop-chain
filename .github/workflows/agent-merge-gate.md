@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 2f3aa67d1219. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -213,7 +213,7 @@ jobs:
           persist-credentials: false
       - name: Identify the pull request, its issue, and the CI verdict
         id: subject
-        uses: ./.github/actions/identify-gate-subject
+        uses: ./.github/actions/gate/identify-gate-subject
         with:
           token: ${{ github.token }}
           pr-number: ${{ inputs.pr-number }}
@@ -237,7 +237,7 @@ jobs:
           AUTO_MERGE_MODE: ${{ env.AUTO_MERGE_MODE }}
           AUTO_MERGE_TARGETS: ${{ env.AUTO_MERGE_TARGETS }}
           ADVISE: ${{ steps.subject.outputs.advise }}
-        run: bash ./.github/actions/merge-gate/decide-auto-merge.sh
+        run: bash ./.github/actions/gate/merge-gate/decide-auto-merge.sh
       - name: Block a pull request with requested changes
         id: review
         env:
@@ -249,7 +249,7 @@ jobs:
         # for apply-review to answer, does not (feature 007 X08). A transient API failure must
         # not kill the gate: three tries, then blocked, because a review nobody could read is not
         # a review nobody gave (FR-156).
-        run: bash ./.github/actions/gate-review/review-blocked.sh
+        run: bash ./.github/actions/gate/gate-review/review-blocked.sh
       - name: Read refine's trivial marker
         id: trivial
         env:
@@ -257,7 +257,7 @@ jobs:
           REPO: ${{ github.repository }}
           ISSUE: ${{ steps.subject.outputs.issue }}
           BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
-        run: bash ./.github/actions/merge-gate/trivial-change.sh
+        run: bash ./.github/actions/gate/merge-gate/trivial-change.sh
       - name: Say what this run is assessing
         id: phrasing
         env:
@@ -271,10 +271,10 @@ jobs:
           GATE_MODE: ${{ env.GATE_MODE }}
           BASE: ${{ steps.subject.outputs.base }}
           VERDICT_WORD: ${{ steps.policy.outputs.verdict_word }}
-        run: bash ./.github/actions/merge-gate/phrase-assessment.sh
+        run: bash ./.github/actions/gate/merge-gate/phrase-assessment.sh
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.subject.outputs.found == 'true' && 'acted' || 'no-action' }}
           reason: ${{ steps.subject.outputs.found == 'true' && 'clear-to-proceed' || 'no-eligible-change' }}
@@ -323,14 +323,14 @@ jobs:
           persist-credentials: false
       - name: Say on the pull request why the gate did not run
         if: needs.subject.outputs.handover == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ github.token }}
           issue-number: ${{ needs.subject.outputs.pr }}
           # The attempt marker, not the gate marker.
           #
           # A hand-over is a gate run that reached no verdict, which is exactly what the
-          # attempt marker means, and reusing it buys the whole belt for free: the reconcile
+          # attempt marker means, and reusing it buys the whole belt for free: the belt's
           # sweep counts this against the six-attempt budget and stops re-dispatching once it
           # is spent, so a promotion nobody fixes collects six comments rather than one every
           # half hour for the rest of the week. The gate marker is reserved for a verdict --
@@ -347,7 +347,7 @@ jobs:
             otherwise.
       - name: Record the outcome
         if: needs.subject.outputs.handover == 'true'
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: handed-to-human
           reason: missing-required-label
@@ -387,13 +387,13 @@ jobs:
           # Composed by the installer from the engine baseline, the declared packs'
           # manifests and lockfiles, and the profile's documents (FR-022).
           PROTECTED_FILES: ${{ env.PROTECTED_FILES }}
-        run: bash ./.github/actions/merge-gate/list-protected-changes.sh
+        run: bash ./.github/actions/gate/merge-gate/list-protected-changes.sh
       # A change that deletes a test, renames one away or adds a skip marker hands the pull
       # request to a person, as a protected file does: the agent must not be able to make a
       # failing test disappear (007 X06). Decided here, deterministically, not by the model.
       - name: Check test integrity
         id: integrity
-        uses: ./.github/actions/check-test-integrity
+        uses: ./.github/actions/gate/check-test-integrity
         with:
           compare-file: ${{ steps.protected.outputs.compare_file }}
           test-files: ${{ env.TEST_FILES }}
@@ -412,7 +412,7 @@ jobs:
           MEDIUM_FILES: ${{ env.REACH_MEDIUM_FILES }}
           MEDIUM_LINES: ${{ env.REACH_MEDIUM_LINES }}
           CODEOWNERS_FILE: ${{ hashFiles('CODEOWNERS') != '' && 'CODEOWNERS' || hashFiles('.github/CODEOWNERS') != '' && '.github/CODEOWNERS' || hashFiles('docs/CODEOWNERS') != '' && 'docs/CODEOWNERS' || '' }}
-        run: bash ./.github/actions/measure-change-reach/measure-change-reach.sh
+        run: bash ./.github/actions/gate/measure-change-reach/measure-change-reach.sh
       # Its own checkout of the head, with history, so the rules can compare it with the base.
       # No credential is kept in it: the rules read code, they write nothing.
       - name: Check out the head for the code rules
@@ -429,7 +429,7 @@ jobs:
         env:
           BASE: origin/${{ needs.subject.outputs.base }}
           WORKDIR: .code-rules-head
-        run: bash ./.github/actions/merge-gate/run-code-rules.sh
+        run: bash ./.github/actions/gate/merge-gate/run-code-rules.sh
       - name: Decide whether a person must review
         id: files
         env:
@@ -438,7 +438,7 @@ jobs:
           REACH_HIGH: ${{ steps.reach.outputs.high }}
           REACH_SIGNALS: ${{ steps.reach.outputs.signals }}
           CODE_RULES: ${{ steps.rules.outputs.findings }}
-        run: bash ./.github/actions/merge-gate/decide-person-review.sh
+        run: bash ./.github/actions/gate/merge-gate/decide-person-review.sh
 
   review_required:
     needs: [subject, protected_changes]
@@ -475,21 +475,21 @@ jobs:
       # had none. The merge path is the one place the label stops being true.
       - name: Release the issue
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.promotion != 'true' && (needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure')
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Flag human review
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.promotion != 'true' && (needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure')
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Explain the merge hold
         if: needs.subject.outputs.advise != 'true' && needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.comment_target }}
@@ -512,12 +512,12 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ needs.subject.outputs.pr }}
           OWNERS: ${{ needs.protected_changes.outputs.owners }}
-        run: bash ./.github/actions/merge-gate/request-owner-review.sh
+        run: bash ./.github/actions/gate/merge-gate/request-owner-review.sh
       # The loop is waiting for a person, which is a state, not a failure. Recorded where
       # every other verdict is recorded, so the run reads the same way as any other (T246).
       - name: Say that a reviewer has this pull request
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.review_blocked == 'true'
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || 'handed-to-human' }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || 'changes-requested' }}
@@ -560,7 +560,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
           PR: ${{ needs.subject.outputs.pr }}
-        run: bash ./.github/actions/merge-gate/check-merge-conflicts.sh
+        run: bash ./.github/actions/gate/merge-gate/check-merge-conflicts.sh
       # First attempt only. Retries are recorded by the incomplete job's attempt comment, and
       # every App comment is a router event: one issue collected sixteen of these in a day.
       # Under `human` the agent never sees the conflict: it is told nothing, runs nothing,
@@ -577,14 +577,14 @@ jobs:
           echo "PR #${{ needs.subject.outputs.pr }} conflicts and this repository resolves conflicts by ${CONFLICT_RESOLUTION}; the agent will not be started."
       - name: Hand the conflict to a human
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.promotion != 'true' && (steps.conflict-mode.outputs.blocked == 'true')
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Say why the conflict was not resolved
         if: needs.subject.outputs.advise != 'true' && steps.conflict-mode.outputs.blocked == 'true'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.comment_target }}
@@ -598,7 +598,7 @@ jobs:
             **Verdict:** review
       - name: Comment on issue - problems found, solving them
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.conclusion == 'failure' && (inputs.attempts_so_far || '0') == '0'
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.comment_target }}
@@ -629,12 +629,12 @@ jobs:
           persist-credentials: false
       - name: Download agent output
         id: output
-        uses: ./.github/actions/download-agent-output
+        uses: ./.github/actions/safe-outputs/download-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
       - name: Validate merge-gate outcome
         id: validate
-        uses: ./.github/actions/validate-merge-gate-output
+        uses: ./.github/actions/outcome/validate-merge-gate-output
         with:
           output-file: ${{ steps.output.outputs.output-file }}
           # Where the agent was told to post, which on a promotion is the pull request. The
@@ -667,7 +667,7 @@ jobs:
           OUTPUT_FILE: ${{ steps.output.outputs.output-file }}
           MAX_ROUNDS: ${{ env.PARK_AT_ATTEMPT }}
           GATE_REVIEW_MARKER: ${{ env.GATE_REVIEW_MARKER }}
-        run: bash ./.github/actions/gate-review/decide-review-outcome.sh
+        run: bash ./.github/actions/gate/gate-review/decide-review-outcome.sh
   conclude:
     needs: [activation, subject, protected_changes, agent, safe_outputs, validate_output]
     if: >
@@ -716,26 +716,25 @@ jobs:
           PROMOTION: ${{ needs.subject.outputs.promotion }}
           GATE_MODE: ${{ env.GATE_MODE }}
           MERGE_METHOD: ${{ env.MERGE_METHOD }}
-        run: bash ./.github/actions/merge-gate/decide-gate-actions.sh
+        run: bash ./.github/actions/gate/merge-gate/decide-gate-actions.sh
       # A promotion closes nothing on its own: the changes it carries are already linked
       # to their own pull requests, and FR-051 closes them when the promotion reaches the
       # closing stage.
       - name: Verify pull request closes the source issue
         if: steps.plan.outputs.link_issue == 'true'
         continue-on-error: true
-        uses: ./.github/actions/link-pr-to-issue
+        uses: ./.github/actions/tracking/link-pr-to-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
           pr-number: ${{ needs.subject.outputs.pr }}
           issue-number: ${{ needs.subject.outputs.issue }}
       - name: Apply agent output
-        uses: ./.github/actions/apply-agent-output
+        uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
           token: ${{ steps.app-token.outputs.token }}
           push-to-branch: 'true'
           pr-number: ${{ needs.subject.outputs.pr }}
-          apply-labels: 'false'
           # The assessment has one right place. `add-comment` is `target: "*"`, so the agent
           # picks the number, and picking the pull request it is gating is a natural slip.
           comment-target: ${{ needs.subject.outputs.comment_target }}
@@ -745,7 +744,7 @@ jobs:
       # marker and the Verdict line makes the router's verdict detection independent of
       # whether the model remembered the marker.
       - name: Show the verdict on the pull request
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ github.token }}
           issue-number: ${{ needs.subject.outputs.pr }}
@@ -773,7 +772,7 @@ jobs:
           ROUND: ${{ needs.validate_output.outputs.round }}
           MAX_ROUNDS: ${{ env.PARK_AT_ATTEMPT }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash ./.github/actions/gate-review/post-gate-review.sh
+        run: bash ./.github/actions/gate/gate-review/post-gate-review.sh
       # The reservation comes off either way: apply-review reserves the issue for itself, and a
       # refused review is a person's.
       # Clean: the gate's own change requests are done with. Dismissed before anything merges,
@@ -793,14 +792,14 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
           PR: ${{ needs.subject.outputs.pr }}
-        run: bash ./.github/actions/merge-gate/refuse-closing-commits.sh
+        run: bash ./.github/actions/gate/merge-gate/refuse-closing-commits.sh
       # The head the subject job assessed goes with the question: a head that has moved since is
       # one nobody assessed, and the forge's answer is a refusal that hands it to a person
       # (FR-155).
       - name: Check the forge will take the merge
         id: preconditions
         if: steps.plan.outputs.check_preconditions == 'true'
-        uses: ./.github/actions/check-merge-preconditions
+        uses: ./.github/actions/gate/check-merge-preconditions
         with:
           token: ${{ steps.app-token.outputs.token }}
           pr-number: ${{ needs.subject.outputs.pr }}
@@ -815,7 +814,7 @@ jobs:
           MERGE_METHOD: ${{ env.MERGE_METHOD }}
           MERGEABLE: ${{ steps.preconditions.outputs.mergeable }}
           DEFERRABLE: ${{ steps.preconditions.outputs.deferrable }}
-        run: bash ./.github/actions/merge-gate/decide-gate-actions.sh
+        run: bash ./.github/actions/gate/merge-gate/decide-gate-actions.sh
       # Exactly the assessed head: `--match-head-commit` with the subject job's SHA, so a push
       # between the check above and this merge fails the merge rather than landing a head nobody
       # assessed. Reading the head here and passing it back compared the head with itself (FR-155).
@@ -828,7 +827,7 @@ jobs:
           PR: ${{ needs.subject.outputs.pr }}
           MERGE_METHOD: ${{ env.MERGE_METHOD }}
           HEAD_SHA: ${{ needs.subject.outputs.head_sha }}
-        run: bash ./.github/actions/merge-gate/merge-assessed-head.sh
+        run: bash ./.github/actions/gate/merge-gate/merge-assessed-head.sh
       # A rule is holding it, and a rule can still be satisfied (FR-080). This is the case
       # protection produces on every pull request into a branch whose owner wants a person on
       # it, so it must not read as a failure: the gate marks the pull request ready and the
@@ -851,7 +850,7 @@ jobs:
           MERGE_METHOD: ${{ env.MERGE_METHOD }}
           HEAD_SHA: ${{ needs.subject.outputs.head_sha }}
           REFUSAL: ${{ steps.preconditions.outputs.refusal }}
-        run: bash ./.github/actions/merge-gate/arm-auto-merge.sh
+        run: bash ./.github/actions/gate/merge-gate/arm-auto-merge.sh
       # always(): a failed merge must still be handed over, and the outcome line still written.
       - name: Decide what is left to say
         id: settle
@@ -867,7 +866,7 @@ jobs:
           DEFERRABLE: ${{ steps.preconditions.outputs.deferrable }}
           ARMED: ${{ steps.arm.outputs.armed }}
           MERGE_OUTCOME: ${{ steps.merge.outcome }}
-        run: bash ./.github/actions/merge-gate/decide-gate-actions.sh
+        run: bash ./.github/actions/gate/merge-gate/decide-gate-actions.sh
       # The verdict is already on the pull request, so a merge that fails here (the head moved,
       # the base moved, the forge said no) left a `merge` verdict newer than CI that no sweep
       # would ever look past, with the issue still reserved: approved, unmerged, for ever
@@ -882,7 +881,7 @@ jobs:
           PROMOTION: ${{ needs.subject.outputs.promotion }}
           REVIEW_LABEL: ${{ env.REVIEW_LABEL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bash ./.github/actions/merge-gate/hand-failed-merge.sh
+        run: bash ./.github/actions/gate/merge-gate/hand-failed-merge.sh
       - name: Hand the merge to a human when the forge refuses it
         if: steps.settle.outputs.explain_refused == 'true'
         env:
@@ -893,31 +892,31 @@ jobs:
           ARMED: ${{ steps.arm.outputs.armed }}
           ARM_ERROR: ${{ steps.arm.outputs.arm_error }}
           DEFERRABLE: ${{ steps.preconditions.outputs.deferrable }}
-        run: bash ./.github/actions/merge-gate/explain-refused-merge.sh
+        run: bash ./.github/actions/gate/merge-gate/explain-refused-merge.sh
       - name: Flag the refused merge for review
         if: steps.settle.outputs.flag_refused == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Release remediated issue
         if: steps.plan.outputs.release_remediated == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
       - name: Flag review outcome
         if: steps.plan.outputs.flag_review == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.REVIEW_LABEL }}
       - name: Flag a promotion held for review
         if: steps.plan.outputs.flag_promotion_review == 'true'
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.pr }}
@@ -926,7 +925,7 @@ jobs:
       # stays until the merge path below retires it.
       - name: Release review outcome
         if: steps.plan.outputs.release_review == 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -956,10 +955,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/record-outcome
+          sparse-checkout: .github/actions/outcome/record-outcome
       - name: Record the outcome
         if: always()
-        uses: ./.github/actions/record-outcome
+        uses: ./.github/actions/outcome/record-outcome
         with:
           outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.settle.outputs.record_outcome }}
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.settle.outputs.record_reason }}
@@ -1017,7 +1016,7 @@ jobs:
       # case reads as 0.
       - name: Report the failed attempt
         if: fromJson(inputs.attempts_so_far || '0') < fromJson(env.PARK_AT_ATTEMPT)
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.comment_target }}
@@ -1029,7 +1028,7 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Report the exhausted attempt budget
         if: fromJson(inputs.attempts_so_far || '0') >= fromJson(env.PARK_AT_ATTEMPT)
-        uses: ./.github/actions/create-issue-comment
+        uses: ./.github/actions/forge/create-issue-comment
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.comment_target }}
@@ -1041,7 +1040,7 @@ jobs:
             [View this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
       - name: Park the issue for a human
         if: needs.subject.outputs.promotion != 'true' && (fromJson(inputs.attempts_so_far || '0') >= fromJson(env.PARK_AT_ATTEMPT))
-        uses: ./.github/actions/add-issue-labels
+        uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -1050,7 +1049,7 @@ jobs:
       # is still true and the board should keep saying so.
       - name: Release the issue
         if: needs.subject.outputs.advise != 'true' && needs.subject.outputs.promotion != 'true'
-        uses: ./.github/actions/remove-issue-labels
+        uses: ./.github/actions/forge/remove-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
@@ -1127,7 +1126,7 @@ steps:
   # against is the diff and CI, which the next step fetches (FR-056).
   - name: Load the issue context
     if: needs.subject.outputs.promotion != 'true' && needs.subject.outputs.issue != ''
-    uses: ./.github/actions/load-issue-context
+    uses: ./.github/actions/forge/load-issue-context
     with:
       token: ${{ github.token }}
       issue-number: ${{ needs.subject.outputs.issue }}
@@ -1139,7 +1138,7 @@ steps:
       PR: ${{ needs.subject.outputs.pr }}
       RUN_ID: ${{ needs.subject.outputs.run-id }}
       CONCLUSION: ${{ needs.subject.outputs.conclusion }}
-    run: bash ./.github/actions/merge-gate/fetch-gate-context.sh
+    run: bash ./.github/actions/gate/merge-gate/fetch-gate-context.sh
 
 # Each run's OpenTelemetry GenAI spans -- duration, tokens, model, outcome; never prompt or
 # response content -- go to the profile's OTLP endpoint (feature 007 X14, FR-074).

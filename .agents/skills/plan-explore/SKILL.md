@@ -8,8 +8,8 @@ license: MIT
 
 Load `@openspec-explore` and follow every step defined in it.
 
-<!-- HARNESS-OPTIMISATION-MEMORY-START -->
-<!-- HARNESS-OPTIMISATION-MEMORY-END -->
+<!-- KIT-OPTIMISATION-MEMORY-START -->
+<!-- KIT-OPTIMISATION-MEMORY-END -->
 
 ## Guarantees
 

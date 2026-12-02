@@ -1,9 +1,0 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verify-route-matrix/action.yml. Profile digest: 2f3aa67d1219. Update with software-factory update --force; consumer edits may be overwritten.
-name: Verify route matrix
-description: Exercise the router's classifier against every supported event, and check that each route and dispatch operation has a job in work-router.yml.
-runs:
-  using: composite
-  steps:
-    - name: Run route matrix verification
-      shell: bash
-      run: bash "${GITHUB_ACTION_PATH}/verify-route-matrix.sh"

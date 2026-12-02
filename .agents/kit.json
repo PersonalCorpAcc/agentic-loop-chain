@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "kitVersion": "2.4.0",
+  "opencodeVersion": null,
+  "platform": {
+    "backlog": "github",
+    "repo": "github"
+  },
+  "agents": {
+    "maxConcurrent": 3
+  },
+  "source": {
+    "mode": "current",
+    "roots": []
+  },
+  "tools": {
+    "rtk": false,
+    "quota": false,
+    "simpleEnglish": false,
+    "codegraph": false,
+    "memory": false,
+    "humanizer": false
+  },
+  "engines": [
+    "opencode"
+  ],
+  "onboarding": false
+}
