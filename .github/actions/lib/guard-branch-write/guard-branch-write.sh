@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/guard-branch-write/guard-branch-write.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/guard-branch-write/guard-branch-write.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # May this job write this branch? (FR-063)
 #

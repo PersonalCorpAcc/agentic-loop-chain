@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -469,6 +469,9 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # The belt dispatch below. A workflow_dispatch raised with the workflow token does start a
+      # run, GitHub's one exception to its recursion guard, so this job needs no App token.
+      actions: write
     steps:
       - name: Checkout workflow actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -491,6 +494,16 @@ jobs:
           route: implement
           subject: ${{ format('#{0}', inputs.issue-number) }}
           detail: ${{ format('Blocked by {0}; it starts when they close.', needs.eligibility.outputs.blocked_by) }}
+      # This run held the repository's implement lane (one group by default) and is ending, so
+      # the issue queued behind it starts now rather than at the next schedule, as after conclude
+      # and incomplete (FR-116; 007 T172). activation_failed does not: a setup fault fails every
+      # run the same way, and starting the next at once would only park the queue faster.
+      - name: Pick up queued work
+        if: always()
+        uses: ./.github/actions/belt/pick-up-queued-work
+        with:
+          token: ${{ github.token }}
+          ref: ${{ github.event.repository.default_branch }}
 
   # gh-aw makes every custom job depend on activation, so when activation itself fails --
   # a runtime import missing from the checkout, a secret it cannot read -- eligibility, reserve,
@@ -995,14 +1008,14 @@ timeout-minutes: 90
       publish. Do not commit its work a second time and do not move it anywhere.
 
    c. It is a mandatory, gate-sequenced pipeline:
-      `explore · propose · apply · verify · archive · output · report`, and the
+      `explore · propose · implement · verify · archive · output · report`, and the
       `${{ env.PLAN_RUN_SKILL }}` skill is where that sequence is written.
 
    d. **Refined-issue fast path:** If the issue context at `${{ env.ISSUE_CONTEXT_PATH }}`
       already contains structured acceptance criteria (e.g. "## Acceptance criteria",
       "### Scenario:", Gherkin blocks), affected artifacts, and design decisions, the
       `${{ env.PLAN_RUN_SKILL }}` skill will skip the explore and propose phases and go directly to
-      apply. Do not override this: re-exploring a pre-refined issue wastes tokens.
+      implement. Do not override this: re-exploring a pre-refined issue wastes tokens.
 
    e. Execute every phase in order. Each phase loads its own sub-skill (`${{ env.PLAN_EXPLORE_SKILL }}`,
       `${{ env.PLAN_PROPOSE_SKILL }}`, `${{ env.PLAN_IMPLEMENT_SKILL }}`, `${{ env.REPO_VERIFY_SKILL }}`, `${{ env.PLAN_ARCHIVE_SKILL }}`)

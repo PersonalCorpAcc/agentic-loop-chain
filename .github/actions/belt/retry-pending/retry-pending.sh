@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/retry-pending/retry-pending.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/retry-pending/retry-pending.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Re-dispatch refine and implement runs that ended for a reason that passes (feature 007,
 # FR-113). The hourly belt runs this.
@@ -75,7 +75,8 @@ retry_route() {
         --jq "${MARKERS_JQ} .[] | select(.body | marker_has(\"agent-retry-pending\"; \"${route} outage\")) | .id" 2>/dev/null | grep -c . || true)"
       if [ "${outages:-0}" -ge "$RETRY_ATTEMPTS" ]; then
         echo "#$issue: ${route} ended without an outcome ${outages} times; handing it to a person."
-        gh issue edit "$issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
+        gh issue edit "$issue" --repo "$REPO" --add-label "$REVIEW_LABEL" >/dev/null 2>&1 ||
+          echo "::warning::#${issue}: could not add ${REVIEW_LABEL}; it is not handed to a person."
         gh issue comment "$issue" --repo "$REPO" --body "<!-- agent-retry-exhausted: ${route} -->
 Automated ${route} ended without an outcome ${outages} times in a row, each time for a reason that passes, so it is no longer retried at once. The issue now carries \`${REVIEW_LABEL}\`; remove it and re-add \`${route}\` to try again. Unless somebody says something here first, it is tried once more every ${SLOW_RETRY_DAYS:-7} days." >/dev/null 2>&1 || true
         continue
@@ -115,7 +116,8 @@ slow_lane() {
         continue
       fi
       echo "#$issue: slow retry of ${route} after ${age} day(s)."
-      gh issue edit "$issue" --repo "$REPO" --remove-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
+      gh issue edit "$issue" --repo "$REPO" --remove-label "$REVIEW_LABEL" >/dev/null 2>&1 ||
+        echo "::warning::#${issue}: could not remove ${REVIEW_LABEL} for the slow retry."
       gh issue comment "$issue" --repo "$REPO" --body "<!-- agent-retry-slow: ${route} -->
 Trying \`${route}\` again: its retries ran out ${age} days ago, for reasons that pass, and nobody has said anything since." >/dev/null 2>&1 || true
       dispatch_route "$route" "issue-number=${issue}" ||

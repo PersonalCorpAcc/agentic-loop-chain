@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/authorize-actor/authorize-actor.sh. Profile digest: 666d8028b8eb. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/authorize-actor/authorize-actor.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # May the actor of this event start an agent? Public repositories must ask before an event can
 # start a model. Writes `trusted` and `is_outside_collaborator` (`true` or `false`) to
