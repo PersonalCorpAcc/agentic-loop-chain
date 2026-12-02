@@ -104,6 +104,10 @@ on:
     types: [completed]
 
   # Cron to route mapping lives in .github/actions/router/classify-route/classify-route.sh.
+  #
+  # The package marks what one route owns in this file (its clock, its dispatch operation and its
+  # jobs) with a pair of `route:NAME` comment lines. An install that leaves a route out drops what
+  # they enclose, and every install drops the marker lines themselves (007 T220).
   schedule:
     # Every consumer installs this same file, and the agent fleet is one shared, two-VM scale
     # set, so two repositories left on the same minute audit at the same minute. The slot is
@@ -144,7 +148,6 @@ on:
           - release
           # CI's own report of a break no agent's pull request will fix (FR-153).
           - ci-break
-          # The documentation audit (feature 009 FR-028); the belt starts it when due.
       issue-number:
         description: "Issue number (required for refine / implement / triage)"
         required: false

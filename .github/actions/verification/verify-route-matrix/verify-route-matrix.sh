@@ -33,6 +33,9 @@ source "${HERE}/../../router/classify-route/classify-route.sh"
 PASS=0
 FAIL=0
 
+# A partial install projects its route selection here and into the two route loops and the
+# exclusion check below. The package marks each place with a route-matrix comment line, which
+# every install removes (007 T220).
 # Projected route selection.
 # Written by @software-factory-dev/loop at install time. The candidate
 # lists come from this file, so a route the catalogue does not name yet stays
