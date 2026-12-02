@@ -27,7 +27,7 @@ The caller provides (all optional):
 
 - interactive (default): full flow below. Find the oldest unarchived change with a completed PR, confirm with the user, archive it, update docs with approval, and open an archive PR. No input required.
 - autonomous: the caller names the change to archive. Skip the working-tree prep, the PR lookup, the confirmation prompt, and the archive-PR step. Instead, archive in place on the current branch:
-  1. Archive the change by its id. Prefer the `@openspec-archive-change` skill if it is available. If it is not available, run the CLI directly, and it must be non-interactive, because there is no user to answer prompts:
+  1. Archive the change by its id with the OpenSpec CLI, non-interactively, because there is no user to answer prompts. Do not hand this step to OpenSpec's own archive skill: OpenSpec installs that skill, not the kit, so its text is outside the checks this unattended path is held to.
 
      ```bash
      openspec archive "<change-id>" -y

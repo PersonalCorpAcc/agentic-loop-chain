@@ -17,7 +17,7 @@
     ".agents/skills/repo-audit/SKILL.md": "1e7a7699e25d7e2e5cbdacb250ab538d38322c7312218191e1e57ae471bfda6f",
     ".agents/skills/repo-verify/SKILL.md": "faa623b628a0886f5518d64cc83ee3b795a46e980544ee3a02f2f4399fa2a0b3",
     ".agents/skills/guardrails-generic/SKILL.md": "05f67edf45f4aa6e37afce75ac31286cac1fe6f3276ca706bf72f9dc4d1f3b3c",
-    ".agents/skills/plan-archive/SKILL.md": "8a0825d44f9c08fe94266e95107036472ad207ca1eff12a23a1fb4978566ad09",
+    ".agents/skills/plan-archive/SKILL.md": "fe7a3bd1ce4ae47ce744be18a1cd7e428d8f0ba9ef3fdc135ef706348dc5ab02",
     ".agents/commands/plan-archive.md": "275d901779eec8ba3b6c24804e6903b8a22e460724ef9bfe33d3cfe0cad80111",
     ".agents/commands/plan-explore.md": "6670794644c1b6b2ab8c3f85efe7d1e19ede42dbf37e075c76612615abee6cfd",
     ".agents/commands/plan-implement.md": "2dca2fc8c65e38c58ee403861f0c6fc8818a14572b95c5836d1bd030c1e4904f",
@@ -40,6 +40,6 @@
   },
   "sources": {
     ".agents/skills/guardrails-generic/SKILL.md": "05f67edf45f4aa6e37afce75ac31286cac1fe6f3276ca706bf72f9dc4d1f3b3c",
-    ".agents/skills/plan-archive/SKILL.md": "8a0825d44f9c08fe94266e95107036472ad207ca1eff12a23a1fb4978566ad09"
+    ".agents/skills/plan-archive/SKILL.md": "fe7a3bd1ce4ae47ce744be18a1cd7e428d8f0ba9ef3fdc135ef706348dc5ab02"
   }
 }
