@@ -11,7 +11,7 @@
 # travels in the agent artefact, which is a structured file, not a log. So the artefact is read
 # first, the way refine's validate_output reads its own. The archived agent-job log is the
 # fallback, for an agent that printed the line and did not repeat it: that read waits on GitHub
-# archiving the log, which answers 404 for a while after the job ends (loopscope, 20/11/2026).
+# archiving the log, which answers 404 for a while after the job ends (incident I-19).
 #
 # The pattern demands real values and the last match wins, because the prompt shows the line's
 # shape and the prompt is printed into the same log: `phase=<...>` does not match `phase=[a-z]+`.
@@ -71,7 +71,7 @@ if [ -z "$source" ]; then
   source=log
   # A job log carries terminal colour codes, and a recent gh refuses to print such a response
   # without --allow-escape-sequences: every read failed with that, which read as "not archived
-  # yet" and left no outcome at all (loopscope #293, 22/11/2026). An older gh has no such flag.
+  # yet" and left no outcome at all (incident I-20). An older gh has no such flag.
   log_flags=()
   if gh api --help 2>&1 | grep -q -- '--allow-escape-sequences'; then log_flags=(--allow-escape-sequences); fi
   # A called workflow shares the caller's run id, so the agent job is in this run.

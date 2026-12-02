@@ -106,7 +106,7 @@ jobs:
     permissions:
       # The checkout below needs it: an exhaustive permissions map leaves contents at none,
       # which a public repository forgives and a private one answers with "Repository not
-      # found" (release canary, 21/11/2026: five implement attempts read as an outage).
+      # found" (incident I-51).
       contents: read
       issues: read
       pull-requests: read
@@ -495,8 +495,7 @@ jobs:
   # gh-aw makes every custom job depend on activation, so when activation itself fails --
   # a runtime import missing from the checkout, a secret it cannot read -- eligibility, reserve,
   # the agent and the incomplete job below all skip, and nothing removes the reservation the
-  # authorisation added: the issue sat as `bot-working` with no word on it (agentic-loop-evals #34,
-  # 23/11/2026, the first opencode run on gh-aw v1.3.1). A failed activation is a configuration
+  # authorisation added: the issue sat as `bot-working` with no word on it (incident I-52). A failed activation is a configuration
   # fault that a retry repeats, so the issue goes to a person with the run that says why.
   activation_failed:
     # `agent` among the needs, though it never runs when this does: gh-aw otherwise adds this job
@@ -670,7 +669,7 @@ jobs:
         run: bash ./.github/actions/outcome/incomplete/classify-incomplete.sh
       # An outage is retried at once, up to the park attempt; so is a run of any length that
       # ended on the provider's temporary answer, which the classifier reports as an outage
-      # (loopscope #363: fifteen minutes in, a challenge page was flagged for a person). The daily AI-credit allowance is
+      # (incident I-53). The daily AI-credit allowance is
       # not an attempt -- no agent ran -- so it is deferred to the hourly sweep instead, with the
       # issue kept and no person called (FR-113). Everything else is a person's.
       - name: Decide whether this failure is worth repeating
@@ -853,7 +852,7 @@ pre-agent-steps:
   # commits since GITHUB_SHA -- the default branch's tip, which is not the base under a chain.
   # So an agent that committed where it stood, as the prompt tells it to, had its work found
   # nowhere: "No changes to commit - no commits found", twice, after 22 minutes of finished
-  # work (loopscope #290, 22/11/2026). Only agents that ignored the prompt and made a branch got
+  # work (incident I-54). Only agents that ignored the prompt and made a branch got
   # a pull request. The branch is made here, deterministically, and the prompt names it (FR-115).
   - name: Put the agent on its own work branch
     run: |

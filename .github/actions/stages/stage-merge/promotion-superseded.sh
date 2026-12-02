@@ -5,7 +5,7 @@
 #
 # A closed promotion holds the issues it carried: a person refusing a change means it. But closing a
 # snapshot the stage below has moved past is not a refusal: a newer promotion carries the same
-# issues anyway. Loopscope #512 (30/11/2026), a 25/11 snapshot closed as superseded, held all 13 of
+# issues anyway. a served repository's #512 (30/11/2026), a 25/11 snapshot closed as superseded, held all 13 of
 # its issues and froze the stage until a person removed them by hand (board LIVE-01). Stale means
 # the source stage has commits the snapshot does not. Anything unreadable is not stale: the hold
 # stays, as before.

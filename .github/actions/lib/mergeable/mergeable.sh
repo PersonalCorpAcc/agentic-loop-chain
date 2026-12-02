@@ -8,8 +8,7 @@
 #
 # GitHub computes mergeability on demand. The first read of a pull request nobody has opened
 # recently answers UNKNOWN while it works the answer out in the background, and believing it is
-# how "not conflicting" was reported for exactly the pull requests that were (loopscope,
-# 20/11/2026, FR-108). So it is asked until both fields are known.
+# how "not conflicting" was reported for exactly the pull requests that were (FR-108, incident I-16). So it is asked until both fields are known.
 #
 # Reads: REPO, GH_TOKEN, MERGEABLE_POLLS (default 8), MERGEABLE_POLL_SECONDS (default 5).
 

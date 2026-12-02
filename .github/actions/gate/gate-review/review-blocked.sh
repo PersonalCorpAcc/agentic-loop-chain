@@ -24,7 +24,7 @@ out="${GITHUB_OUTPUT:-/dev/stdout}"
 
 # No subject -- a pull request the gate does not assess (another author, a probe, a sync) -- is
 # nothing to block. Requiring a number here turned every such dispatch into a red run instead of
-# a quiet no-action (loopscope #2, #123, #124, #238, 23/11/2026).
+# a quiet no-action (incident I-07).
 if [ -z "${PR:-}" ]; then
   echo "review_blocked=false" >>"$out"
   echo "No pull request to read: nothing to block."

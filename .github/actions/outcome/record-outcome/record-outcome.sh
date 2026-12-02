@@ -104,7 +104,7 @@ readonly REASONS=(
   pipeline-declined
   # The forge refused a token outright, or its API budget ran out. Both used to read as
   # `timed-out` after an hour of polling an answer that was never coming (007 APP-03, QA-10);
-  # an expired key on the canary in 2026 looked like a quiet day for two months.
+  # an expired key on a served repository in 2026 looked like a quiet day for two months.
   credential-refused
   # The model credential is accepted and its account will not pay for a run: the validate
   # route's credit probe (FR-161; the same expression blindness as promotion-failed).
@@ -118,7 +118,7 @@ readonly REASONS=(
   runners-online
   runner-unverifiable
   # The worker's activation failed, so no agent ran and no later job could release the issue
-  # (agentic-loop-evals #34, 23/11/2026).
+  # (incident I-22).
   activation-failed
   not-authorised
   invalid-input

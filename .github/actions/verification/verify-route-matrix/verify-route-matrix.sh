@@ -824,7 +824,7 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
       [ "$closing_is_a_stage" -eq 1 ] ||
         { STRATEGY_OK=0; echo "FAIL: issues close on '${CLOSE_ISSUE_ON}', which is not one of the chain's stages" >&2; }
       # No assertion that the promotion clock exists: a chain repository may run promotion by
-      # dispatch alone, which is what the canary did while it was being proven and what
+      # dispatch alone, which is what a served repository did while it was being proven and what
       # `crons.promote: off` now expresses as a profile value rather than a local edit
       # (FR-081). What is asserted is that the route is reachable, below, and that a clock
       # which does exist routes to it.
@@ -1331,7 +1331,7 @@ fi
 
 # add-issue-labels and remove-issue-labels split `labels` on newlines. A caller that joined two
 # names with a comma removed one label called "bot-working,pr-pending": a 404 the action swallows
-# on purpose, so the release never happened and Pliny-Bot #49/#54 carried implement, pr-pending
+# on purpose, so the release never happened and a served repository #49/#54 carried implement, pr-pending
 # and review together for a day. Callers use block scalars, one label per line; the actions also
 # accept commas so a consumer copy of an old caller keeps working.
 LABELS_OK=1
@@ -1349,7 +1349,7 @@ if [ "$LABELS_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
 # The agent's fix reaches the branch as a bundle applied fast-forward only (apply-agent-output).
 # gh-aw's push tool description tells the model to rebase, and a rebased branch cannot
-# fast-forward: the push is refused and the verdict is lost (Pliny-Bot run 33952565835). The
+# fast-forward: the push is refused and the verdict is lost (incident I-34). The
 # worker must start on the pull request branch and must never say `git rebase`. Its progress
 # comment is posted on the first attempt only; retries are recorded by the attempt comment.
 BRANCH_OK=1
@@ -1554,7 +1554,7 @@ for variable in $FOREIGN_CREDENTIAL_VARS; do
 done
 
 # A snapshot promotion folds the target stage's changelog into its head under `merge`, or every
-# promotion after the first conflicts on the changelog alone (loopscope #279, 22/11/2026). The
+# promotion after the first conflicts on the changelog alone (incident I-35). The
 # behaviour is tested in the package (promote-snapshot-changelog.test.ts); this checks an
 # install carries the script and the route calls it.
 PROMOTE_SH="${HERE}/../../stages/promote-change/promote-change.sh"
@@ -1570,7 +1570,7 @@ fi
 
 # A run that ended for a reason that passes keeps its label and a marker, and the hourly belt
 # starts it again; an implement retry names the run it comes from, or the router drops it as a
-# duplicate of that run (FR-113; loopscope #164, #265, #268). Behaviour is tested in the
+# duplicate of that run (FR-113, incident I-36). Behaviour is tested in the
 # package (retry-pending.test.ts); this checks an install is wired for it.
 RETRY_OK=1
 [ -f "${HERE}/../../belt/retry-pending/retry-pending.sh" ] && [ -f "${HERE}/../../outcome/incomplete/classify-incomplete.sh" ] || RETRY_OK=0
@@ -1589,7 +1589,7 @@ else
   echo "FAIL: incomplete runs are not retried: the belt's sweep, the classifier, a worker's marker or the router's retry-of exclusion is missing" >&2
 fi
 # Implement work nothing holds is started from the belt by state, and a failure there cannot take
-# the merge-gate sweep after it down (FR-132; loopscope #304 and #248). Behaviour is tested in
+# the merge-gate sweep after it down (FR-132, incident I-37). Behaviour is tested in
 # the package (restart-orphans.test.ts); this checks an install is wired for it.
 if [ -f "${HERE}/../../belt/retry-pending/restart-orphans.sh" ] &&
   grep -q 'bash ./.github/actions/belt/retry-pending/restart-orphans.sh ||' "$ROUTER_YML"; then
@@ -1636,7 +1636,7 @@ else
   echo "FAIL: a merge that fails after a merge verdict is never retried or handed to a person (FR-139)" >&2
 fi
 # A run that ended on the provider's temporary answer is an outage however long it ran, and is
-# asked before the refusal signature, which the CLI's wording of it matches (FR-123, loopscope #363).
+# asked before the refusal signature, which the CLI's wording of it matches (FR-123, incident I-38).
 CLASSIFIER_SH="${HERE}/../../outcome/incomplete/classify-incomplete.sh"
 if [ -f "$CLASSIFIER_SH" ] && grep -q 'Just a moment' "$CLASSIFIER_SH" &&
   grep -q 'elif \[ "\$transient" = true \]; then' "$CLASSIFIER_SH"; then
@@ -1663,7 +1663,7 @@ else
 fi
 
 # A split's safe outputs are normalised before the handlers read them: temporary IDs gh-aw would
-# reject are renamed and children a half-finished run filed are reused (FR-114, loopscope #265).
+# reject are renamed and children a half-finished run filed are reused (FR-114, incident I-39).
 # Behaviour is tested in the package (normalise-split-output.test.ts); this checks the wiring.
 REFINE_MD="${GITHUB_DIR}/workflows/agent-refine.md"
 if [ -f "$REFINE_MD" ]; then
@@ -1678,7 +1678,7 @@ if [ -f "$REFINE_MD" ]; then
 fi
 
 # The implement agent works on a branch made for it and names that branch in create_pull_request,
-# which builds the pull request from the local branch of that name (FR-115, loopscope #290).
+# which builds the pull request from the local branch of that name (FR-115, incident I-40).
 if [ -f "$IMPLEMENT_WORKER_MD" ]; then
   if sed -n '/^pre-agent-steps:$/,/^safe-outputs:$/p' "$IMPLEMENT_WORKER_MD" | grep -q 'git switch -C "\$WORK_BRANCH"' &&
     grep -qF 'branch: "${{ env.WORK_BRANCH }}"' "$IMPLEMENT_WORKER_MD"; then
@@ -1703,8 +1703,7 @@ if [ -f "$IMPLEMENT_WORKER_MD" ]; then
   fi
 fi
 
-# A pull request's issue is a marker on a line of its own, never one quoted in prose (loopscope
-# PR #329, 22/11/2026).
+# A pull request's issue is a marker on a line of its own, never one quoted in prose (incident I-41).
 RESOLVE_SH="${HERE}/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
 if [ -f "$RESOLVE_SH" ]; then
   # shellcheck source=SCRIPTDIR/../../tracking/resolve-pr-issue/resolve-pr-issue.sh
@@ -1718,7 +1717,7 @@ if [ -f "$RESOLVE_SH" ]; then
 fi
 
 # A run ending starts the belt, so queued work does not wait on a schedule GitHub may
-# not fire (FR-116, loopscope 22/11/2026).
+# not fire (FR-116, incident I-42).
 if [ -f "$IMPLEMENT_WORKER_MD" ]; then
   if [ "$(grep -c 'uses: ./.github/actions/belt/pick-up-queued-work' "$IMPLEMENT_WORKER_MD")" -ge 2 ] &&
     [ -f "${HERE}/../../belt/pick-up-queued-work/action.yml" ]; then
@@ -1730,7 +1729,7 @@ if [ -f "$IMPLEMENT_WORKER_MD" ]; then
 fi
 
 # A diff holding a terminal escape sequence reaches the agent: gh 2.97 refuses to print one
-# without --allow-escape-sequences, and the gate crashed on loopscope #348 (22/11/2026).
+# without --allow-escape-sequences, and the gate crashed on a served repository #348 (22/11/2026).
 # Both fetches are scripts the workers run (FR-086).
 for pair in "${MERGE_GATE_WORKER_MD}:gate/merge-gate/fetch-gate-context.sh" \
   "${GITHUB_DIR}/workflows/agent-apply-review.md:review/fetch-review-context/fetch-review-context.sh"; do
@@ -1747,7 +1746,7 @@ for pair in "${MERGE_GATE_WORKER_MD}:gate/merge-gate/fetch-gate-context.sh" \
 done
 
 # Apply-review's push survives a merge of the target branch: gh-aw judges protected files
-# against the old head, the gate judges the net change (FR-120, loopscope #319).
+# against the old head, the gate judges the net change (FR-120, incident I-43).
 APPLY_REVIEW_MD="${GITHUB_DIR}/workflows/agent-apply-review.md"
 if [ -f "$APPLY_REVIEW_MD" ]; then
   if awk '/^  push-to-pull-request-branch:/{p=1;next} p&&/^  [a-z]/{p=0} p&&/^    protected-files: allowed/{f=1} END{exit !f}' "$APPLY_REVIEW_MD"; then
@@ -1757,7 +1756,7 @@ if [ -f "$APPLY_REVIEW_MD" ]; then
     echo "FAIL: apply-review's push refuses protected files a merge of the target brings in" >&2
   fi
   # After a pushed fix the person whose change request holds the gate is asked to look again
-  # (FR-121, loopscope #329).
+  # (FR-121, incident I-44).
   if grep -q 'run: bash ./.github/actions/review/ask-for-re-review/ask-for-re-review.sh' "$APPLY_REVIEW_MD" &&
     [ -f "${HERE}/../../review/ask-for-re-review/ask-for-re-review.sh" ]; then
     PASS=$((PASS + 1))

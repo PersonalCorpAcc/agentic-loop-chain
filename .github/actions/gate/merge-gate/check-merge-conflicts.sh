@@ -8,7 +8,7 @@
 
 set -euo pipefail
 # GitHub computes mergeability lazily and answers UNKNOWN to the first question after the base
-# moves, which read as "no conflict": on loopscope (20/11/2026) the gate saw a DIRTY pull request
+# moves, which read as "no conflict": on a served repository (20/11/2026) the gate saw a DIRTY pull request
 # as mergeable (FR-108). lib/mergeable asks until it knows and takes DIRTY as a conflict.
 # shellcheck source=SCRIPTDIR/../../lib/mergeable/mergeable.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/mergeable/mergeable.sh"
