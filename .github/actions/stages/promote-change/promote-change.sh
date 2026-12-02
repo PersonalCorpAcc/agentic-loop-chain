@@ -21,7 +21,7 @@ set -euo pipefail
 # shellcheck source=../../tracking/resolve-pr-issue/resolve-pr-issue.sh
 . "${GITHUB_ACTION_PATH}/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
 # patch_ids_of, shared with sync-stages (deep review X-07).
-# shellcheck source=../../lib/stages/stages.sh
+# shellcheck source=SCRIPTDIR/../../lib/stages/stages.sh
 . "${GITHUB_ACTION_PATH}/../../lib/stages/stages.sh"
 
 promoted=0
