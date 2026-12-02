@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/templates/ci/app-ci-node-app.yml. Profile digest: 666d8028b8eb. Template digest: b2e799e80242. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/templates/ci/app-ci-node-app.yml. Profile digest: 666d8028b8eb. Template digest: 69cee450ef99. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "CI"
 
 # A single Node application: install, lint, build, test. The other node template
@@ -13,7 +13,7 @@ name: "CI"
 on:
   pull_request:
   # Every branch this loop lands work on (FR-152). Each change passes CI on its own pull request,
-  # and two that pass alone can still not build together once both have merged: loopscope's
+  # and two that pass alone can still not build together once both have merged: a served repository's
   # #453 and #454 each added the same import, Git merged them without a conflict, and `dev`
   # stopped compiling unseen until the promotion's CI failed hours later. A run on the push
   # names the merge that broke it.

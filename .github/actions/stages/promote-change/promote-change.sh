@@ -246,7 +246,7 @@ has_label() {
 #
 # Merged pull requests only. The lookup also answers with every OPEN pull request whose head
 # branch merely contains the commit, and every agent branch cut from the stage contains the
-# stage's commits: on loopscope (20/11/2026) a promotion "carried" four issues whose pull
+# stage's commits: on a served repository (20/11/2026) a promotion "carried" four issues whose pull
 # requests had never merged, stage-merge labelled them merged-main and stripped implement,
 # and their open pull requests could then never be gated.
 issues_behind() {
@@ -340,7 +340,7 @@ promote_by_snapshot() {
       --jq "[.[] | select((.body // \"\") | contains(\"<!-- promotion-pr: ${next}: \"))][0].number // empty")"
     # Except one whose CI failed. A snapshot cannot be fixed in place, so the fix lands in the
     # stage below (FR-153) and only a newer snapshot carries it; waiting for the red one to land
-    # held the stage for ever (loopscope #512, 25/11/2026). It is replaced below, once there is a
+    # held the stage for ever (incident I-29). It is replaced below, once there is a
     # newer commit to snapshot, and not before: until then it is the only record of the break.
     superseding=""
     superseded_sha=""
@@ -496,7 +496,7 @@ promote_by_snapshot() {
     # is about that change. Here the answer is about the stage: nothing leaves `${previous}`
     # until every one of these is cleared, so a person who clears the one the route named
     # comes back to find the stage still frozen, with a different name on it. Observed on the
-    # canary, 21/09/2026: two labels left by earlier sessions, reported one at a time, and in
+    # served repository, 21/09/2026: two labels left by earlier sessions, reported one at a time, and in
     # between them the pipeline looked like it had a new problem rather than the same one.
     blocked=""
     blockers=""
@@ -567,12 +567,11 @@ promote_by_snapshot() {
     git switch --detach "$eligible_sha" >/dev/null 2>&1
 
     # The entries the last promotion left on `${next}` never came back down, so without this
-    # every promotion after the first conflicts on the changelog alone (loopscope #279). Only
+    # every promotion after the first conflicts on the changelog alone (incident I-30). Only
     # under `merge`, the one method that keeps the merge commit this makes.
     if [ "${MERGE_METHOD:-rebase}" = merge ]; then
       # First the loop's own install, which the stages take one pull request at a time, so a
-      # snapshot taken between two reinstalls conflicts on every compiled lock (loopscope #382,
-      # FR-129); it folds the changelog too when both differ. Then the changelog alone.
+      # snapshot taken between two reinstalls conflicts on every compiled lock (FR-129, incident I-31); it folds the changelog too when both differ. Then the changelog alone.
       TARGET_REF="refs/remotes/origin/${next}" \
         MAX_ENTRIES="${MAX_ENTRIES:-20}" \
         GIT_IDENTITY="${GIT_IDENTITY:-$(git config user.name)}" \
@@ -592,7 +591,7 @@ promote_by_snapshot() {
     #
     # Each entry names the issue's own commit, not HEAD: HEAD is the previous entry's commit
     # (or the fold), so every entry used to read "Record #<the issue before>" and point at a
-    # changelog commit (loopscope's CHANGELOG.json, 21/11/2026).
+    # changelog commit (incident I-32).
     for issue in "${issues[@]}"; do
       issue_sha="$(awk -v i="$issue" '$1 == i { sha = $2 } END { print sha }' "$issue_shas")"
       if ! STAGE="$next" \
@@ -900,7 +899,7 @@ Carrying it across is a person's job: no agent is asked to resolve a promotion c
     # is that a change built on something which arrived outside the loop -- a person's pull
     # request, a configuration push -- travels without it and fails to build on arrival,
     # with nothing connecting the two facts. That is exactly what happened to #47 on the
-    # canary: the components went, `@mui/material` stayed, and CI reported forty unresolved
+    # served repository: the components went, `@mui/material` stayed, and CI reported forty unresolved
     # imports (T238).
     #
     # Named, never carried. Work waiting to be promoted is the normal state of a chain, so

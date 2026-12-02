@@ -5,7 +5,7 @@
 # (FR-114). Runs as a post-step of refine's agent job: after gh-aw has ingested the agent's
 # output into agent_output.json, before that file is uploaded for the safe_outputs job.
 #
-# Two failures, both seen on loopscope #265 (22/11/2026):
+# Two failures, both seen on a served repository #265 (22/11/2026):
 #
 # 1. A temporary ID gh-aw rejects. The agent named its children aw_c1 to aw_c6; gh-aw wants
 #    `aw_` and 3 to 8 letters or digits, so it gave child 1 an ID of its own and then could

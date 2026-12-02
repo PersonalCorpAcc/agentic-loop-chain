@@ -87,7 +87,7 @@ fi
 #
 # That is true of everything the loop does and says nothing about people, which is the only
 # drift this route exists for: FR-079 is about a person pushing to a later stage. On
-# 22/09/2026 three configuration commits went straight to `main` on the canary -- the gate
+# 22/09/2026 three configuration commits went straight to `main` on a served repository -- the gate
 # fix, the branch point and the merge method -- and `test` and `dev` were left four commits
 # and a materially different profile behind. This route ran in 21 milliseconds and reported
 # `stages-aligned`, which is not "I did not look": it is a positive assertion that every
@@ -228,7 +228,7 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   # so until `dev` actually contains `main`'s commits every pull request into `dev` diffs
   # against a point before the drift and carries files it never touched. That trips the
   # protected-files rule, hands the change to a person, and makes any test on it prove
-  # nothing -- which is what happened on the canary on 18/09/2026: two sync pull requests had
+  # nothing -- which is what happened on a served repository on 18/09/2026: two sync pull requests had
   # merged, `doctor` reported the stages aligned, and the next agent's pull request still
   # showed eighty files. One merge commit fixed it, and the next one showed two.
   #

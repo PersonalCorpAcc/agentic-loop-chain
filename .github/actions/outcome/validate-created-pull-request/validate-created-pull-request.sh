@@ -57,7 +57,7 @@ fi
 #    so cannot descend from the base. That reasoning does not survive contact with a chain in
 #    its ordinary state: `dev` is normally behind `main`, work is cut from `main`, and an
 #    ancestor of `main` is an ancestor of everything cut from it. The check therefore failed
-#    every correct run. The canary proved it on 17/09/2026 -- head 1edaf4f's parent was
+#    every correct run. A served repository proved it on 17/09/2026 -- head 1edaf4f's parent was
 #    main's tip, exactly where the profile says to cut, and the pull request was refused.
 if [ -n "${BRANCH_POINT_TIP:-}" ]; then
   status="$(gh api "repos/${REPO}/compare/${BRANCH_POINT_TIP}...${head_sha}" --jq '.status' 2>/dev/null || echo unknown)"

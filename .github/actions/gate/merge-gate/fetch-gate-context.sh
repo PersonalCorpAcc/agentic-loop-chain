@@ -12,7 +12,7 @@ set -euo pipefail
 dir="${AGENT_DIR:-/tmp/gh-aw/agent}"
 mkdir -p "$dir"
 # gh 2.97 refuses to print a diff holding a terminal escape sequence, so a pull request
-# that adds one (a test stripping colour codes, loopscope #348) crashed this step. The file
+# that adds one (incident I-08) crashed this step. The file
 # is read as text, not shown on a terminal: pass the flag wherever this gh offers it.
 diff_flags=()
 if gh pr diff --help 2>&1 | grep -q -- '--allow-escape-sequences'; then diff_flags=(--allow-escape-sequences); fi
