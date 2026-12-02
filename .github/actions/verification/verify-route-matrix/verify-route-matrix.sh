@@ -1262,7 +1262,8 @@ fi
 # GitHub computes mergeability on demand and the first read answers UNKNOWN (or null through
 # REST), so a single read reports "not conflicting" for exactly the stale pull requests the
 # fallback is for. Observed twice in production.
-if ! grep -q '^mergeable_state() {' "$SWEEP_SH" ||
+# mergeable_state is lib/mergeable's since X-06 (02/12/2026); the sweep sources it.
+if ! grep -q '^mergeable_state() {' "${HERE}/../../lib/mergeable/mergeable.sh" ||
   ! grep -q '\[ "$(mergeable_state "$pr")" = "CONFLICTING" \]' "$SWEEP_SH"; then
   BELT_OK=0
   echo "FAIL: the sweep must poll the mergeable state; a single read answers UNKNOWN" >&2
