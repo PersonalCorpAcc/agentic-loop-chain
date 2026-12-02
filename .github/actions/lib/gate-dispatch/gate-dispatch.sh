@@ -29,19 +29,10 @@
 # shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
-# GitHub computes mergeability on demand. The first read of a pull request nobody has opened
-# recently answers UNKNOWN while it works the answer out in the background, so reading once
-# reports "not conflicting" for precisely the stale conflicting pull requests that need the
-# gate. Ask until it settles. Prints MERGEABLE, CONFLICTING or UNKNOWN.
-mergeable_state() {
-  local pr="$1" state=UNKNOWN
-  for _ in 1 2 3 4 5 6; do
-    state=$(gh pr view "$pr" --repo "$REPO" --json mergeable --jq '.mergeable' 2>/dev/null || echo UNKNOWN)
-    [ "$state" = "UNKNOWN" ] || break
-    sleep "${MERGEABLE_POLL_SECONDS:-5}"
-  done
-  echo "$state"
-}
+# mergeable_state and pr_merge_state: asked until GitHub has computed them, DIRTY counted as a
+# conflict (deep review X-06).
+# shellcheck source=SCRIPTDIR/../../lib/mergeable/mergeable.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/mergeable/mergeable.sh"
 
 # A gate already queued or running for this pull request will read the same CI verdict; a
 # second dispatch queues behind merge-belt and the single-slot queue cancels it.

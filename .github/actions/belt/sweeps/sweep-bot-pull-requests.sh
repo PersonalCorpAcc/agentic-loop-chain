@@ -15,14 +15,11 @@ set -euo pipefail
 # resolve-pr-issue.sh for pr_issues as well.
 # shellcheck source=SCRIPTDIR/../../lib/gate-dispatch/gate-dispatch.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../../lib/gate-dispatch/gate-dispatch.sh"
+# shellcheck source=SCRIPTDIR/../../lib/approve-runs/approve-runs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/approve-runs/approve-runs.sh"
 
-# GitHub's runs list stopped returning runs that wait for approval to any filtered query --
-# status=action_required, branch=, event=, head_sha= all answer nothing for them -- while the
-# unfiltered list still shows them (chain #299, 30/11/2026: the belt never approved its CI). So the
-# recent runs are read unfiltered and selected here.
 # Read once per sweep: run id and branch of every CI run waiting for approval.
-waiting="$(gh api "repos/$REPO/actions/runs?per_page=100" \
-  --jq '.workflow_runs[] | select(.conclusion == "action_required" and .event == "pull_request" and .name == env.CI_WORKFLOW_NAME) | [.id, .head_branch] | @tsv' 2>/dev/null)" ||
+waiting="$(waiting_runs 2>/dev/null | tr -d '\r' | awk -F'\t' -v n="$CI_WORKFLOW_NAME" '$3 == "pull_request" && $4 == n { print $1 "\t" $2 }')" ||
   { echo "::warning::Could not list the runs waiting for approval; the next sweep will try again."; waiting=""; }
 
 # Oldest first (009 FR-015): the forge lists newest first, which let a fresh pull request jump the
@@ -40,12 +37,8 @@ gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
   while IFS=$'\t' read -r pr_number branch head_sha; do
     awk -F'\t' -v b="$branch" '$2 == b { print $1 }' <<<"$waiting" |
       while IFS= read -r run_id; do
-        # One transient GitHub error must not end the sweep for every pull request
-        # after this one: on 21/11/2026 a 502 put the error body where the run ids
-        # go, approving "{" was a 404, and the chain canary's CI was never approved.
-        case "$run_id" in '' | *[!0-9]*) continue ;; esac
-        echo "Approving trusted bot run $run_id"
-        gh api "repos/$REPO/actions/runs/$run_id/approve" --method POST ||
+        # One transient GitHub error must not end the sweep for every pull request after this one.
+        approve_run "$run_id" ||
           echo "::warning::Could not approve run $run_id on PR #$pr_number; the next sweep will try again."
       done || echo "::warning::Could not list PR #$pr_number's runs awaiting approval; the next sweep will try again."
 

@@ -8,14 +8,10 @@
 
 set -euo pipefail
 
-# GitHub's runs list stopped returning runs that wait for approval to any filtered query --
-# status=action_required, branch=, event=, head_sha= all answer nothing for them -- while the
-# unfiltered list still shows them (chain #299, 30/11/2026: the belt never approved its CI). So the
-# recent runs are read unfiltered and selected here.
-mapfile -t run_ids < <(
-  gh api "repos/$REPO/actions/runs?per_page=100" \
-    --jq ".workflow_runs[] | select(.conclusion == \"action_required\" and .head_branch == \"${BRANCH}\") | .id"
-)
+# shellcheck source=SCRIPTDIR/../../lib/approve-runs/approve-runs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/approve-runs/approve-runs.sh"
+
+mapfile -t run_ids < <(waiting_runs | awk -F'\t' -v b="$BRANCH" '$2 == b { print $1 }')
 
 echo "approved=${#run_ids[@]}" >> "$GITHUB_OUTPUT"
 
@@ -25,9 +21,7 @@ if [ "${#run_ids[@]}" -eq 0 ]; then
 fi
 
 for run_id in "${run_ids[@]}"; do
-  # Only a run id. On a 5xx gh can print the error body where the answer goes, and approving
-  # "{" is a 404 that ends the job (chain canary, 21/11/2026).
-  case "$run_id" in '' | *[!0-9]*) echo "::warning::Skipping '$run_id': not a run id"; continue ;; esac
-  echo "Approving run $run_id"
-  gh api "repos/$REPO/actions/runs/$run_id/approve" --method POST
+  # A value that is not a run id is skipped; a refused approval ends the job, as it always did.
+  case "$run_id" in '' | *[!0-9]*) approve_run "$run_id" || true; continue ;; esac
+  approve_run "$run_id"
 done
