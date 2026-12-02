@@ -17,6 +17,8 @@
 # Reads: REPO, GH_TOKEN, DEFAULT_BRANCH, IMPLEMENT_LABEL, WORKING_LABEL, REVIEW_LABEL, HOLD_LABEL,
 #        PR_PENDING_LABEL, BASE_BRANCH, BOT_LOGIN, BRANCH_STEM.
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 
 here="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
@@ -34,7 +36,7 @@ gh issue list --repo "$REPO" --label "$IMPLEMENT_LABEL" --state open --limit 100
   while IFS= read -r issue; do
     case "$issue" in '' | *[!0-9]*) continue ;; esac
     held=$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" --paginate \
-      --jq ".[] | select(.user.login == \"${BOT_LOGIN:-}\" or .user.login == \"github-actions[bot]\") | select(.body | contains(\"<!-- implement-held-for-blockers -->\")) | .id" 2>/dev/null | grep -c . || true)
+      --jq "${MARKERS_JQ} .[] | select(.user.login == \"${BOT_LOGIN:-}\" or .user.login == \"github-actions[bot]\") | select(.body | marker_present(\"implement-held-for-blockers\")) | .id" 2>/dev/null | grep -c . || true)
     [ "${held:-0}" -gt 0 ] || continue
     labeller_trusted "$issue" "$IMPLEMENT_LABEL" || continue
     if has_change_for "$issue" "$heads"; then

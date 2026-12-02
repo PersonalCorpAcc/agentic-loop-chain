@@ -44,7 +44,9 @@ tag="v${version}"
 [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]] || refuse "Pull request #${PR} has no merge commit to tag."
 
 body="$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')"
-grep -qF "<!-- release-version: ${tag} -->" <<<"$body" ||
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
+marker_has release-version "$tag" <<<"$body" ||
   refuse "Pull request #${PR} does not carry the marker for ${tag}; its body was changed or it is not a release pull request."
 
 if [ "${VERSION_SOURCE:-}" != git-tag ] && [ "${VERSION_SOURCE:-}" != none ]; then

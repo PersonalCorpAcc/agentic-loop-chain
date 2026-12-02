@@ -13,6 +13,8 @@
 # be made cleanly is left for a person, with the reason on the issue.
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+. "${GITHUB_ACTION_PATH}/../../lib/markers/markers.sh"
 
 : "${REPO:?promote-change: REPO is required}"
 : "${STAGE_BRANCHES:?promote-change: STAGE_BRANCHES is required}"
@@ -337,7 +339,7 @@ promote_by_snapshot() {
     # cherry-picking path: two snapshots of the same stage open at once would each carry the
     # other's contents, and whichever merged second would carry a change the first never saw.
     open_promotion="$(gh pr list --repo "$REPO" --state open --base "$next" --json number,body \
-      --jq "[.[] | select((.body // \"\") | contains(\"<!-- promotion-pr: ${next}: \"))][0].number // empty")"
+      --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | any(marker_values(\"promotion-pr\"); startswith(\"${next}: \")))][0].number // empty")"
     # Except one whose CI failed. A snapshot cannot be fixed in place, so the fix lands in the
     # stage below (FR-153) and only a newer snapshot carries it; waiting for the red one to land
     # held the stage for ever (incident I-29). It is replaced below, once there is a
@@ -458,7 +460,7 @@ promote_by_snapshot() {
     # names this commit? That holds under all three merge methods, because it is a fact about
     # what the route did rather than about what the merge left behind.
     if [ -n "$(gh pr list --repo "$REPO" --state merged --base "$next" --limit 50 --json number,body \
-      --jq "[.[] | select((.body // \"\") | contains(\"<!-- promotion-snapshot: ${next}: ${eligible_sha} -->\"))][0].number // empty")" ]; then
+      --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | marker_has(\"promotion-snapshot\"; \"${next}: ${eligible_sha}\"))][0].number // empty")" ]; then
       note "${eligible_sha:0:8} has already been promoted into ${next}; the merge rewrote its commits, which is why they still read as ahead."
       skipped_because "already-present"
       continue
@@ -684,7 +686,7 @@ for index in "${!stages[@]}"; do
   # Matched on the promotion marker and this stage's name, which only this route writes: an
   # agent's own pull request opens against the first stage, which is never a target here.
   open_promotion="$(gh pr list --repo "$REPO" --state open --base "$next" --json number,body \
-    --jq "[.[] | select((.body // \"\") | contains(\"<!-- promotion-pr: ${next}: \"))][0].number // empty")"
+    --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | any(marker_values(\"promotion-pr\"); startswith(\"${next}: \")))][0].number // empty")"
   if [ -n "$open_promotion" ]; then
     note "Promotion pull request #${open_promotion} into ${next} is still open; nothing else goes to ${next} until it lands."
     skipped_because "already-present"

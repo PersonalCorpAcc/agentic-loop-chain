@@ -31,6 +31,8 @@
 # thing that writes a stage.
 
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+. "${GITHUB_ACTION_PATH}/../../lib/markers/markers.sh"
 
 # patch_ids_of, shared with promote-change (deep review X-07).
 # shellcheck source=SCRIPTDIR/../../lib/stages/stages.sh
@@ -141,7 +143,7 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   # requests into the same stage are built on the same tip, and whichever merges second
   # carries content the first never saw. Matched on a marker only this route writes.
   open_sync="$(gh pr list --repo "$REPO" --state open --base "$earlier" --json number,body \
-    --jq "[.[] | select((.body // \"\") | contains(\"<!-- sync-pr: ${earlier}: \"))][0].number // empty")"
+    --jq "${MARKERS_JQ} [.[] | select((.body // \"\") | any(marker_values(\"sync-pr\"); startswith(\"${earlier}: \")))][0].number // empty")"
   if [ -n "$open_sync" ] && stale_sync "$open_sync" "$earlier"; then
     gh pr close "$open_sync" --repo "$REPO" \
       --comment "This changes no file and its CI failed, so the failure was \`${earlier}\`'s own when it was opened; \`${earlier}\` is green now, and a re-run would test the same red merge. Closing it so the next synchronisation is built on today's \`${earlier}\`." >/dev/null 2>&1 &&

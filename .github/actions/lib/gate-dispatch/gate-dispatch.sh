@@ -26,6 +26,10 @@
 # pr_issues: every issue a pull request carries, one rule (FR-030, FR-056).
 # shellcheck source=SCRIPTDIR/../../tracking/resolve-pr-issue/resolve-pr-issue.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
+# The gate's markers are read by the one rule (deep review P-02): on a line of their own, outside a
+# fence, so a verdict quoted in a comment is not a verdict.
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 # shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
@@ -109,7 +113,7 @@ latest_gate_verdict() {
   } | while IFS= read -r subject; do
     [ -n "$subject" ] || continue
     gh api "repos/$REPO/issues/$subject/comments?per_page=100" --paginate \
-      --jq '.[] | select((.body | contains("<!-- agent-merge-gate -->")) and (.body | contains("**Verdict:**"))) | .created_at' 2>/dev/null || true
+      --jq "${MARKERS_JQ}"'.[] | select((.body | marker_present("agent-merge-gate")) and (.body | contains("**Verdict:**"))) | .created_at' 2>/dev/null || true
   done | sort | tail -n 1
 }
 
@@ -124,7 +128,7 @@ latest_gate_verdict_word() {
     [ -n "$subject" ] || continue
     # shellcheck disable=SC2016 # $v is jq's, not the shell's
     gh api "repos/$REPO/issues/$subject/comments?per_page=100" --paginate \
-      --jq '.[] | select(.body | contains("<!-- agent-merge-gate -->")) | (.body | capture("\\*\\*Verdict:\\*\\* *(?<word>[a-z]+)")?) as $v | select($v != null) | [.created_at, $v.word] | @tsv' 2>/dev/null || true
+      --jq "${MARKERS_JQ}"'.[] | select(.body | marker_present("agent-merge-gate")) | (.body | capture("\\*\\*Verdict:\\*\\* *(?<word>[a-z]+)")?) as $v | select($v != null) | [.created_at, $v.word] | @tsv' 2>/dev/null || true
   done | sort | tail -n 1 | cut -f2
 }
 
@@ -148,7 +152,7 @@ gate_attempts_since() {
   } | while IFS= read -r subject; do
     [ -n "$subject" ] || continue
     SINCE="$since" gh api "repos/$REPO/issues/$subject/comments?per_page=100" --paginate \
-      --jq '.[] | select(.body | contains("<!-- agent-merge-gate-attempt -->")) | select(.created_at > env.SINCE) | .id' 2>/dev/null || true
+      --jq "${MARKERS_JQ}"'.[] | select(.body | marker_present("agent-merge-gate-attempt")) | select(.created_at > env.SINCE) | .id' 2>/dev/null || true
   done | grep -c . || true
 }
 
@@ -203,7 +207,7 @@ base_is_red_alike() {
 # used to be skipped in silence on every sweep after, waiting for somebody to notice.
 announce_stranded() {
   local pr="$1" attempts="$2"
-  if gh api "repos/$REPO/issues/$pr/comments?per_page=100" --paginate --jq '.[].body' 2>/dev/null | grep -qF '<!-- gate-stranded -->'; then
+  if gh api "repos/$REPO/issues/$pr/comments?per_page=100" --paginate --jq '.[].body' 2>/dev/null | marker_present gate-stranded; then
     return 0
   fi
   gh issue edit "$pr" --repo "$REPO" --add-label "${REVIEW_LABEL:-review}" >/dev/null 2>&1 || true
