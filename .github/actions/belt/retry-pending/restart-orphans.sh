@@ -49,6 +49,8 @@ Route="$(tr '[:lower:]' '[:upper:]' <<<"${route:0:1}")${route:1}"
 # labeller_trusted, loop_change_heads and has_change_for are the shared rules (FR-159).
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 # shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
@@ -108,7 +110,8 @@ while IFS=$'\t' read -r issue updated; do
   # Comments come oldest first, page by page, so the last body is the newest.
   bodies="$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" --paginate --jq '.[] | .body | @json' 2>/dev/null || true)"
   newest="$(tail -n 1 <<<"$bodies")"
-  case "$newest" in *"agent-retry-pending: "*) continue ;; esac
+  # Bodies are JSON strings, one per line, so each is decoded before its markers are read.
+  if jq -r '.' <<<"$newest" 2>/dev/null | marker_values agent-retry-pending | grep -q .; then continue; fi
 
   labeller_trusted "$issue" "$label" || continue
 
@@ -128,7 +131,7 @@ while IFS=$'\t' read -r issue updated; do
   # Refine runs a second pass once it has already spoken on the issue (its own marker).
   mode=()
   if [ "$route" = refine ]; then
-    case "$bodies" in *"<!-- agent-refine -->"*) mode=("mode=rerefine") ;; *) mode=("mode=first") ;; esac
+    if jq -r '.' <<<"$bodies" 2>/dev/null | marker_present agent-refine; then mode=("mode=rerefine"); else mode=("mode=first"); fi
   fi
 
   echo "#$issue: asks for ${route}, idle ${idle}m with nothing working on it and no marker; starting it."

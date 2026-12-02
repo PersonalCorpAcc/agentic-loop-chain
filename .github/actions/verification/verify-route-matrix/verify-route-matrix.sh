@@ -1238,7 +1238,7 @@ done
 if ! grep -q 'agent-merge-gate-attempt' "$SWEEP_SH"; then
   BELT_OK=0; echo "FAIL: the merge-gate sweep never counts gate attempts" >&2
 fi
-if ! grep -qF 'contains("<!-- agent-merge-gate -->")) and (.body | contains("**Verdict:**"))' "$SWEEP_SH"; then
+if ! grep -qF 'marker_present("agent-merge-gate")) and (.body | contains("**Verdict:**"))' "$SWEEP_SH"; then
   BELT_OK=0; echo "FAIL: verdict detection must pair the gate marker with a Verdict line" >&2
 fi
 # Through dispatch_route since P-07 (02/12/2026): an input is written <name>=<value>.
