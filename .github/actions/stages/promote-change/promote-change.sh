@@ -20,6 +20,9 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../../tracking/resolve-pr-issue/resolve-pr-issue.sh
 . "${GITHUB_ACTION_PATH}/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
+# patch_ids_of, shared with sync-stages (deep review X-07).
+# shellcheck source=../../lib/stages/stages.sh
+. "${GITHUB_ACTION_PATH}/../../lib/stages/stages.sh"
 
 promoted=0
 reason="no-eligible-change"
@@ -142,18 +145,6 @@ duration_seconds() {
     d) echo $((number * 86400)) ;;
     *) echo 0 ;;
   esac
-}
-
-# Every commit reachable from a ref, as patch-ids. A patch-id is the content, so the same
-# change cherry-picked, rebased or squashed answers the same both sides of a promotion --
-# which is what "already present" has to mean. A message comparison would call two
-# different fixes with the same subject the same commit, and a re-run would then skip work
-# it had never done (FR-032).
-patch_ids_of() {
-  local ref="$1" limit="${2:-500}" sha
-  git log --format=%H "$ref" 2>/dev/null | head -n "$limit" | while read -r sha; do
-    git show "$sha" 2>/dev/null | git patch-id --stable 2>/dev/null | cut -d' ' -f1
-  done
 }
 
 # The commits this change is made of, which is a different question per merge method
@@ -764,13 +755,13 @@ for index in "${!stages[@]}"; do
     # reachable from the pull request and are not this change (FR-032). The next stage's is
     # excluded because a re-run must not duplicate what it already carried across.
     mapfile -t present < <(
-      patch_ids_of "refs/remotes/origin/${next}"
+      patch_ids_of "refs/remotes/origin/${next}" 500
       # ...unless the branch point is the first stage, where it is the stage a change is
       # promoted *from* and its commits are the change itself. Excluding it there would
       # filter out everything and no change would ever travel, which is why that shape used
       # to be refused outright rather than defaulted to (FR-086).
       if [ -n "${BRANCH_POINT:-}" ] && [ "${BRANCH_POINT}" != "${stages[0]:-}" ]; then
-        patch_ids_of "refs/remotes/origin/${BRANCH_POINT}"
+        patch_ids_of "refs/remotes/origin/${BRANCH_POINT}" 500
       fi
     )
 

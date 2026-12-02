@@ -771,6 +771,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/actions/ci/bot-approve
+            .github/actions/lib/approve-runs
             .github/actions/outcome/record-outcome
       - name: Approve pending workflow runs
         id: approve
@@ -1134,6 +1135,7 @@ jobs:
             .github/actions/lib/markers
             .github/actions/stages/base-churn
             .github/actions/gate/gate-review
+            .github/actions/lib/mergeable
             .github/actions/lib/router-dispatch
             .github/actions/outcome/record-outcome
       - name: Create bot token
