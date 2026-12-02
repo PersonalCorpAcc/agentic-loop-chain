@@ -32,6 +32,10 @@
 
 set -euo pipefail
 
+# patch_ids_of, shared with promote-change (deep review X-07).
+# shellcheck source=../../lib/stages/stages.sh
+. "${GITHUB_ACTION_PATH}/../../lib/stages/stages.sh"
+
 : "${REPO:?sync-stages: REPO is required}"
 : "${STAGE_BRANCHES:?sync-stages: STAGE_BRANCHES is required}"
 
@@ -97,18 +101,6 @@ fi
 # squashes or rebases its promotions gets a wider candidate list here, and the patch-id filter
 # below removes the ones already present by content, so the answer stays correct and the run
 # costs a little more.
-
-# Every commit reachable from a ref, as patch-ids. The same code and the same reason as
-# promote-change.sh: a patch-id is the content, so a change that travelled up the chain
-# under a rebase answers the same on both stages even though its sha does not. A comparison
-# by sha would report every promoted change as missing, and this route would carry the whole
-# chain back down on its first run.
-patch_ids_of() {
-  local ref="$1" limit="${2:-${HISTORY_LIMIT:-200}}" sha
-  git log --format=%H "$ref" 2>/dev/null | head -n "$limit" | while read -r sha; do
-    git show "$sha" 2>/dev/null | git patch-id --stable 2>/dev/null | cut -d' ' -f1
-  done
-}
 
 # An open synchronisation that can never land, and so blocks every later one into its stage: it
 # changes no file, its CI failed, and the stage it targets is green now. A merge that changes no
@@ -179,7 +171,7 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   # The sha filter above is not the answer, only a cheap way to get the candidates: under a
   # rebase promotion every change that went up the chain is in that list. This is the filter
   # that decides.
-  mapfile -t present < <(patch_ids_of "refs/remotes/origin/${earlier}")
+  mapfile -t present < <(patch_ids_of "refs/remotes/origin/${earlier}" "${HISTORY_LIMIT:-200}")
 
   to_pick=()
   for sha in "${candidates[@]}"; do

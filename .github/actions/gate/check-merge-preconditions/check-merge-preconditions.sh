@@ -82,20 +82,12 @@ defer() {
   exit 0
 }
 
-# GitHub computes mergeability on demand, and the first read of a pull request nobody has
-# opened recently answers UNKNOWN while it works the answer out in the background. Asking
-# once and believing the answer is how "not conflicting" is reported for exactly the pull
-# requests that are: the router learned this twice in production.
-# The head is read in the same call, so the state and the head describe one commit.
-state="UNKNOWN"
-head=""
-for _ in 1 2 3 4 5 6; do
-  read -r state head < <(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeStateStatus,headRefOid \
-    --jq '.mergeStateStatus + " " + .headRefOid' 2>/dev/null || echo UNKNOWN) || true
-  state="${state:-UNKNOWN}"
-  [ "$state" = "UNKNOWN" ] || break
-  sleep "${MERGEABLE_POLL_SECONDS:-5}"
-done
+# Asked until GitHub has computed it, with the head read in the same call so the state and the
+# head describe one commit (lib/mergeable, deep review X-06).
+# shellcheck source=SCRIPTDIR/../../lib/mergeable/mergeable.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/mergeable/mergeable.sh"
+read -r _ state head <<<"$(pr_merge_state "$PR_NUMBER")"
+[ "$head" != UNKNOWN ] || head=""
 
 if [ "$state" != "UNKNOWN" ] && [ "${head,,}" != "${HEAD_SHA,,}" ]; then
   refuse "its head moved to ${head:-an unreadable commit} after the gate assessed ${HEAD_SHA}, so what would be merged is a change nobody assessed."
