@@ -16,6 +16,8 @@
 # Writes outcome= and reason= to GITHUB_OUTPUT, for the job's outcome line (FR-173): it runs on
 # almost every router run, and wrote none, so a day's outcome lines undercounted the runs.
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 out="${GITHUB_OUTPUT:-/dev/null}"
 finish() {
@@ -51,8 +53,7 @@ else
   echo "No belt on record; starting one."
 fi
 
-if gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-  -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=belt" >/dev/null; then
+if dispatch_route belt; then
   finish acted dispatched "Started a belt."
 fi
 # Not red: the job never fails the router run, and the outcome line already says it failed.

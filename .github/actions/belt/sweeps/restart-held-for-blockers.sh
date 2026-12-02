@@ -21,6 +21,8 @@ set -euo pipefail
 here="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$here/../../lib/loop-rules/loop-rules.sh"
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 if ! heads="$(loop_change_heads 2>/dev/null)"; then
   echo "::warning::The pull request list could not be read; nothing held for blockers is started this pass."
@@ -52,7 +54,6 @@ gh issue list --repo "$REPO" --label "$IMPLEMENT_LABEL" --state open --limit 100
       continue
     fi
     echo "Every blocker of #$issue has landed; starting its implementation."
-    gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-      -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=implement" -f "inputs[issue-number]=$issue" ||
+    dispatch_route implement "issue-number=$issue" ||
       echo "::warning::Could not start #$issue; the next sweep will try again."
   done

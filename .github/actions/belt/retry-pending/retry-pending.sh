@@ -41,21 +41,10 @@ set -euo pipefail
 
 # shellcheck source=SCRIPTDIR/../../lib/loop-rules/loop-rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/loop-rules/loop-rules.sh"
+# shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/router-dispatch/router-dispatch.sh"
 
 now="${NOW:-$(date -u +%s)}"
-
-# A pre-filter like the router's others (decision D4): run titles are presentation. The
-# worker's own eligibility and concurrency group are what make a duplicate harmless; this only
-# avoids starting one.
-run_in_flight() {
-  local issue="$1" status live
-  for status in queued in_progress waiting pending; do
-    live=$(gh api "repos/$REPO/actions/workflows/work-router.yml/runs?status=$status&per_page=100" \
-      --jq "[.workflow_runs[] | $(run_title_filter any "$issue")] | length" 2>/dev/null || echo 1)
-    [ "${live:-1}" -eq 0 ] || return 0
-  done
-  return 1
-}
 
 retry_route() {
   local route="$1" issue newest at body age outages
@@ -89,14 +78,13 @@ retry_route() {
 Automated ${route} ended without an outcome ${outages} times in a row, each time for a reason that passes, so it is no longer retried at once. The issue now carries \`${REVIEW_LABEL}\`; remove it and re-add \`${route}\` to try again. Unless somebody says something here first, it is tried once more every ${SLOW_RETRY_DAYS:-7} days." >/dev/null 2>&1 || true
         continue
       fi
-      if run_in_flight "$issue"; then
+      if run_in_flight any "$issue"; then
         echo "#$issue: a run for it is already in flight."
         continue
       fi
 
       echo "#$issue: retrying ${route} (${outages} outage retr$([ "${outages:-0}" -eq 1 ] && echo y || echo ies) so far)."
-      gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-        -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=${route}" -f "inputs[issue-number]=${issue}" ||
+      dispatch_route "$route" "issue-number=${issue}" ||
         echo "::warning::Could not retry ${route} on #${issue}; the next sweep will try again."
     done
 }
@@ -120,7 +108,7 @@ slow_lane() {
         echo "#$issue: ${route} budget spent; slow retry in $(( SLOW_RETRY_DAYS - age )) day(s)."
         continue
       fi
-      if run_in_flight "$issue"; then
+      if run_in_flight any "$issue"; then
         echo "#$issue: a run for it is already in flight."
         continue
       fi
@@ -128,8 +116,7 @@ slow_lane() {
       gh issue edit "$issue" --repo "$REPO" --remove-label "$REVIEW_LABEL" >/dev/null 2>&1 || true
       gh issue comment "$issue" --repo "$REPO" --body "<!-- agent-retry-slow: ${route} -->
 Trying \`${route}\` again: its retries ran out ${age} days ago, for reasons that pass, and nobody has said anything since." >/dev/null 2>&1 || true
-      gh api "repos/$REPO/actions/workflows/work-router.yml/dispatches" --method POST \
-        -f ref="$DEFAULT_BRANCH" -f "inputs[operation]=${route}" -f "inputs[issue-number]=${issue}" ||
+      dispatch_route "$route" "issue-number=${issue}" ||
         echo "::warning::Could not slow-retry ${route} on #${issue}; the next sweep will try again."
       slow_started=$((slow_started + 1))
     done < <(gh issue list --repo "$REPO" --label "$route" --label "$REVIEW_LABEL" --state open --limit 100 --json number,labels \
