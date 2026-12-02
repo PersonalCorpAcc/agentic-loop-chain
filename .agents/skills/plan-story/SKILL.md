@@ -2,6 +2,9 @@
 name: plan-story
 description: Write a detailed, repo-aware user story from a feature idea or need, as a use case (As a, I want to, so that) with Given/When/Then acceptance criteria. Analyzes the codebase for concrete context, and produces a development-ready story. Use when the user wants to write a user story, create a story from a feature idea, or turn a need into a structured story with acceptance criteria. Invoked by the /plan-story command.
 license: MIT
+metadata:
+  command: "true"
+  command-arguments: "true"
 ---
 
 Write a user story grounded in the actual codebase, in the format below ("As a / I want to / so that", with Given / When / Then acceptance criteria). This skill holds the whole format and every check it is held to; it loads no other skill. The story must be specific: real personas, real file paths, real component names, real data models — not generic placeholders.
@@ -27,6 +30,7 @@ draft is written to pass them rather than fixed afterwards.
 ## Step 2: Analyze the codebase
 
 <!-- KIT-OPTIMISATION-MEMORY-START -->
+
 <!-- KIT-OPTIMISATION-MEMORY-END -->
 
 Use `glob` and `grep` to locate the relevant files, components, types, and patterns that the feature touches. Read the key files to understand:

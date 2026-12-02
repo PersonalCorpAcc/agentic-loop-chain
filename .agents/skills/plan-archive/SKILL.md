@@ -2,11 +2,15 @@
 name: plan-archive
 description: Archive a completed OpenSpec change and update documentation. Interactive mode finds the oldest merged unarchived change and opens an archive PR; autonomous mode archives a named change in place on the current branch. Invoked by the /plan-archive command (interactive) and the plan-run pipeline (autonomous).
 license: MIT
+metadata:
+  command: "true"
+  command-mode: "interactive"
 ---
 
 # Plan Archive
 
 <!-- KIT-OPTIMISATION-MEMORY-START -->
+
 <!-- KIT-OPTIMISATION-MEMORY-END -->
 
 ## Guarantees
