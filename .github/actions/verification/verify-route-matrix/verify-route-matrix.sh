@@ -1891,7 +1891,7 @@ fi
 # A run whose setup failed is parked for a retry, label kept, and the sweep has its waits and
 # its slow lane (009 FR-010, FR-011).
 if grep -qF 'SLOW_RETRY_DAYS=' "$ROUTER_YML" && grep -qF 'CONFIG_RETRY_HOURS=' "$ROUTER_YML" &&
-  { [ ! -f "$IMPLEMENT_WORKER_MD" ] || grep -qF "<!-- agent-retry-pending: implement configuration -->" "$IMPLEMENT_WORKER_MD"; }; then
+  { [ ! -f "$IMPLEMENT_WORKER_MD" ] || grep -qF "|| 'configuration' }} -->" "$IMPLEMENT_WORKER_MD"; }; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
