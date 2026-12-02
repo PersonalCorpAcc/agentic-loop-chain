@@ -518,6 +518,8 @@ jobs:
           # incomplete job is the dispatcher -- so it is not a duplicate. Counting it dropped
           # every outage retry (FR-113, incident I-64).
           RETRY_OF: ${{ inputs.retry-of || '' }}
+          # The profile's implement label: a run its event names is titled `<label> label on #n by ...`.
+          IMPLEMENT_LABEL: "implement"
         run: bash ./.github/actions/router/check-implement-pr/find-duplicate-implement.sh
       - name: Record the outcome
         if: always()

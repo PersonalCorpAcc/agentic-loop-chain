@@ -64,6 +64,19 @@ checkout:
   fetch-depth: 0
 
 steps:
+  - name: Release only from the release stage
+    # A release bumps, tags and opens its pull request against the release stage: the chain's
+    # last stage, or the default branch with no chain (007 T205). Run anywhere else, it would
+    # release work nobody has promoted, so it stops here, before the agent spends anything.
+    env:
+      RELEASE_STAGE: "main"
+      REF_NAME: ${{ github.ref_name }}
+    run: |
+      set -euo pipefail
+      if [ "$REF_NAME" != "$RELEASE_STAGE" ]; then
+        echo "::error::A release is cut from ${RELEASE_STAGE}, and this run is at ${REF_NAME}. Start it with the Release button, or run the Work Router at ${RELEASE_STAGE}."
+        exit 1
+      fi
   - name: Prepare release context
     env:
       GH_TOKEN: ${{ github.token }}
