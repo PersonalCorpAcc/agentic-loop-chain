@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -18,6 +18,10 @@ env:
   REACH_HIGH_LINES: "0"
   REACH_MEDIUM_FILES: "0"
   REACH_MEDIUM_LINES: "0"
+  # A package the change adds, read from the packs' manifests and lockfiles; empty, the default,
+  # is off (`gate.reach.newDependencies`, feature 007 T194).
+  REACH_DEPENDENCY_FILES: ""
+  REACH_DEPENDENCY_DECLARATIONS: ""
   MIGRATION_FILES: ""
   MIGRATION_EXCLUDE: ""
   MIGRATION_UP: ""
@@ -70,8 +74,8 @@ env:
   GATE_MODE: "fix"
   GATE_REVIEW_MARKER: "<!-- agent-merge-gate-review -->"
   ATTEMPT_MARKER: "<!-- agent-merge-gate-attempt -->"
-  MAX_ATTEMPTS: "6"
-  PARK_AT_ATTEMPT: "5"
+  MAX_ATTEMPTS: "3"
+  PARK_AT_ATTEMPT: "2"
   INCOMPLETE_COMMENT: "Automated CI failure remediation ended without an outcome. The issue remains for a retry."
   ISSUE_CONTEXT_PATH: /tmp/gh-aw/agent/issue-context.json
   GH_AW_ALLOWED_BOTS: "personalcorpacc-agentic-loop[bot],github-actions[bot]"
@@ -332,9 +336,9 @@ jobs:
           #
           # A hand-over is a gate run that reached no verdict, which is exactly what the
           # attempt marker means, and reusing it buys the whole belt for free: the belt's
-          # sweep counts this against the six-attempt budget and stops re-dispatching once it
-          # is spent, so a promotion nobody fixes collects six comments rather than one every
-          # half hour for the rest of the week. The gate marker is reserved for a verdict --
+          # sweep counts this against the attempt budget (`limits.mergeGateAttempts`) and
+          # stops re-dispatching once it is spent, so a promotion nobody fixes collects that
+          # many comments rather than one every half hour for the rest of the week. The gate marker is reserved for a verdict --
           # the route matrix pins its count at four, and that invariant is what keeps "the
           # gate decided" distinguishable from "the gate ran".
           body: |
@@ -412,6 +416,8 @@ jobs:
           HIGH_LINES: ${{ env.REACH_HIGH_LINES }}
           MEDIUM_FILES: ${{ env.REACH_MEDIUM_FILES }}
           MEDIUM_LINES: ${{ env.REACH_MEDIUM_LINES }}
+          DEPENDENCY_FILES: ${{ env.REACH_DEPENDENCY_FILES }}
+          DEPENDENCY_DECLARATIONS: ${{ env.REACH_DEPENDENCY_DECLARATIONS }}
           CODEOWNERS_FILE: ${{ hashFiles('CODEOWNERS') != '' && 'CODEOWNERS' || hashFiles('.github/CODEOWNERS') != '' && '.github/CODEOWNERS' || hashFiles('docs/CODEOWNERS') != '' && 'docs/CODEOWNERS' || '' }}
         run: bash ./.github/actions/gate/measure-change-reach/measure-change-reach.sh
       # Its own checkout of the head, with history, so the rules can compare it with the base.

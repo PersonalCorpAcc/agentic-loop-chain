@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -332,11 +332,11 @@ else
       GATE_POLICY_OK=0
       echo "FAIL: a merge-gate plan step is not handed the subject's auto_merge (${handed} of ${plans})" >&2
     fi
-    if ! [ -f "$plan_script" ] ||
-      ! grep -qF '[ "$outcome" = merge ] && [ "$auto" = true ] && unattended=true' "$plan_script" ||
-      ! grep -qF '[ "$mode" = review ] && [ "$outcome" = changes ] && request_review=true' "$plan_script"; then
+    # What the script decides is table-tested in the package over its whole input matrix
+    # (merge-gate-actions.test.ts, deep review R5); here, that the install carries it.
+    if ! [ -f "$plan_script" ]; then
       GATE_POLICY_OK=0
-      echo "FAIL: merge-gate/decide-gate-actions.sh does not tie merging to the auto-merge policy and change requests to review mode" >&2
+      echo "FAIL: merge-gate/decide-gate-actions.sh is not installed beside the merge-gate worker that runs it" >&2
     fi
   fi
 
@@ -355,14 +355,12 @@ else
   # The vocabulary the gate can act on has to be the vocabulary its validator accepts,
   # otherwise an approval is thrown away as an invalid verdict.
   VALIDATOR_SH="${HERE}/../../outcome/validate-merge-gate-output/validate-merge-gate-output.sh"
+  # What the validator accepts, approve and a conflict resolved on green CI among it, is run in
+  # the package (merge-gate-verdict.test.ts, deep review R5); here, that the worker tells it.
   if [ -f "$VALIDATOR_SH" ]; then
-    grep -q 'approve' "$VALIDATOR_SH" ||
-      { GATE_POLICY_OK=0; echo "FAIL: the merge-gate validator does not accept an approve verdict, so a gate that may not merge has no verdict to give" >&2; }
     # Step 4b resolves a conflict on green CI and says `remediated`. If the validator cannot
     # see the conflict, it throws that fix away on the default merge-target path (WF-04).
-    # An if, not `a && b || c`: shellcheck's SC2015 note failed every consumer's agentics-checks,
-    # which shellchecks this file at the default severity (found by hosted verify, QA-05).
-    if ! { grep -q 'has_conflicts=' "$VALIDATOR_SH" && grep -q 'has-conflicts: ' "$MERGE_GATE_WORKER_MD"; }; then
+    if ! grep -q 'has-conflicts: ' "$MERGE_GATE_WORKER_MD"; then
       GATE_POLICY_OK=0; echo "FAIL: the merge-gate validator is not told whether the pull request conflicted, so a conflict resolved on green CI is discarded" >&2
     fi
   fi
@@ -373,9 +371,9 @@ fi
   # and the merge happens when the rule is satisfied.
   grep -qF -e "- name: Arm auto-merge when a rule is holding it" "$MERGE_GATE_WORKER_MD" ||
     { GATE_POLICY_OK=0; echo "FAIL: the merge gate has no arming step, so a protected repository would hand every bot pull request to a person" >&2; }
-  # The arming itself is the step's script (FR-086).
+  # The arming itself is the step's script (FR-086), run in the package (merge-arming.test.ts).
   { grep -q 'run: bash ./.github/actions/gate/merge-gate/arm-auto-merge.sh' "$MERGE_GATE_WORKER_MD" &&
-    grep -q -- '--auto' "${HERE}/../../gate/merge-gate/arm-auto-merge.sh" 2>/dev/null; } ||
+    [ -f "${HERE}/../../gate/merge-gate/arm-auto-merge.sh" ]; } ||
     { GATE_POLICY_OK=0; echo "FAIL: the merge gate never arms auto-merge; the deferred path is what merges a pull request a rule is holding" >&2; }
   # And it must not ask to be exempted from the rules it is waiting on.
   if grep -qiE 'bypass_actors|bypass_mode' "$MERGE_GATE_WORKER_MD"; then
@@ -857,23 +855,10 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
       if [ ! -f "$SYNC_SCRIPT" ]; then
         STRATEGY_OK=0
         echo "FAIL: this repository promotes along a chain but the sync-stages action is not installed" >&2
-      else
-        # The whole route turns on comparing by content: under a rebase promotion every
-        # change that went up the chain has a different sha on each stage, so a sha
-        # comparison would report all of them missing and carry the chain back down on its
-        # first run.
-        grep -q 'git patch-id --stable' "$SYNC_SCRIPT" ||
-          { STRATEGY_OK=0; echo "FAIL: the sync-stages route does not compare by patch-id, so it cannot tell a stage that is behind from one that rebased" >&2; }
-        grep -q 'gh pr create' "$SYNC_SCRIPT" ||
-          { STRATEGY_OK=0; echo "FAIL: the sync-stages route does not open a pull request; a stage may only be written through one" >&2; }
-        # Every push it makes is to its own `sync/` head. A push that named a stage would be
-        # this route writing a protected branch directly, which is the one thing its design
-        # rules out.
-        if grep -E '^\s*git push' "$SYNC_SCRIPT" | grep -qvE 'refs/heads/\$\{sync_branch\}'; then
-          STRATEGY_OK=0
-          echo "FAIL: the sync-stages route pushes something other than its own sync branch; back-propagation goes through a pull request so it gets CI and the gate" >&2
-        fi
       fi
+      # What the route does is run in the package against real repositories (sync-stages.test.ts,
+      # deep review R5): it compares by patch-id, so a stage that rebased is not one behind; it
+      # writes a stage only through a pull request; and it pushes nothing but its own sync head.
       assert_route "a sync-stages dispatch routes to sync-stages" sync-stages \
         EVENT=workflow_dispatch OPERATION=sync-stages
       if declare -p SYNC_STAGES_CRON >/dev/null 2>&1; then
@@ -886,21 +871,9 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
       # rest of this arm checks: a snapshot of the stage below, carrying a set of changes
       # rather than one, with no cherry-pick anywhere near it (FR-031, FR-056).
       if [ "$BRANCH_STRATEGY" = "env-promotion" ]; then
-        if [ -f "$PROMOTE_SCRIPT" ]; then
-          grep -q 'promote_by_snapshot' "$PROMOTE_SCRIPT" ||
-            { STRATEGY_OK=0; echo "FAIL: this repository promotes by snapshot but the promotion route has no snapshot path, so it would try to cherry-pick a change onto the next stage" >&2; }
-          # The head is a new branch at one commit, and a force-push is the one thing that
-          # would make it a moving target again: a reviewer would be approving a head that
-          # had changed under them.
-          if grep -E '^\s*git push' "$PROMOTE_SCRIPT" | grep -q 'force'; then
-            grep -q 'git push origin "HEAD:refs/heads/${snapshot_branch}"' "$PROMOTE_SCRIPT" ||
-              { STRATEGY_OK=0; echo "FAIL: the snapshot head is force-pushed; a promotion head that can move is one a person cannot have reviewed" >&2; }
-          fi
-          # A snapshot carries everything under its commit, so one issue is never the whole
-          # answer: the route writes one marker per carried issue and FR-051 reads them all.
-          grep -q 'issues_behind' "$PROMOTE_SCRIPT" ||
-            { STRATEGY_OK=0; echo "FAIL: the promotion route does not enumerate the issues a snapshot carries, so a promotion would be labelled and closed for one of them" >&2; }
-        fi
+        # The snapshot path is run in the package against real repositories
+        # (promote-snapshot.test.ts, deep review R5): one pull request carrying every change, a
+        # marker per carried issue, a new head at one commit that is never force-pushed or reused.
         # The name the snapshot takes has to be one the branch-write guard allows, or the
         # route refuses its own head on every run and nothing ever promotes (FR-063).
         SNAPSHOT_TEMPLATE="promote/{stage}-{sha}"
@@ -911,15 +884,9 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
             echo "FAIL: the snapshot head template '${SNAPSHOT_TEMPLATE}' is not a promotion branch, so the branch-write guard would refuse every promotion this repository tried to open" >&2
             ;;
         esac
-        # The gate runs on a promotion pull request although it has no single issue, and it
-        # can only do that if the subject reads the marker set (FR-056).
-        GATE_SUBJECT="${HERE}/../../gate/identify-gate-subject/action.yml"
-        if [ -f "$GATE_SUBJECT" ]; then
-          grep -q 'pr_issues' "$GATE_SUBJECT" ||
-            { STRATEGY_OK=0; echo "FAIL: the gate subject reads one issue, so a promotion pull request carrying several would be gated against the first of them" >&2; }
-          grep -q 'comment-target=' "$GATE_SUBJECT" ||
-            { STRATEGY_OK=0; echo "FAIL: the gate subject names no comment target, so a promotion's assessment would be posted on one of the issues it carries" >&2; }
-        fi
+        # The gate runs on a promotion pull request although it has no single issue: its subject
+        # reads every carried issue and comments on the pull request (FR-056), run in the
+        # package (gate-promotion-subject.test.ts, deep review R5).
       fi
       ;;
     release-branch)
@@ -955,11 +922,7 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
         { STRATEGY_OK=0; echo "FAIL: work-router.yml has no promote job; under release-branch that is the route that cuts the release branch" >&2; }
       assert_route "a promote dispatch routes to promote" promote \
         EVENT=workflow_dispatch OPERATION=promote
-      PROMOTE_SCRIPT="${HERE}/../../stages/promote-change/promote-change.sh"
-      if [ -f "$PROMOTE_SCRIPT" ]; then
-        grep -q 'cut_release_branch' "$PROMOTE_SCRIPT" ||
-          { STRATEGY_OK=0; echo "FAIL: the promotion route has no release-cutting path, so this repository's release branches would only ever be cut by hand" >&2; }
-      fi
+      # The cut itself is run in the package (release-branch.test.ts, deep review R5).
 
       # A hotfix that lands on the release branch and not on the trunk is lost at the next
       # cut, which is the one failure this strategy has that the others do not.
@@ -1195,12 +1158,10 @@ CONFLICT_SH="${HERE}/../../gate/detect-pr-conflicts/detect-pr-conflicts.sh"
 if ! { [ -f "$CONFLICT_SH" ] && grep -q 'run: bash ./.github/actions/gate/detect-pr-conflicts/detect-pr-conflicts.sh' "$ROUTER_YML"; }; then
   RESCAN_OK=0; CONFLICT_SH=/dev/null; echo "FAIL: the router's detect-pr-conflicts job does not run the conflict sweep script" >&2
 fi
-if grep -q 'state=open&per_page=100' "$CONFLICT_SH"; then
-  grep -q 'select(.user.type == "Bot" and .draft == false and .base.ref == env.MERGED_BASE)' "$CONFLICT_SH" ||
-    { RESCAN_OK=0; echo "FAIL: the conflict rescan does not filter by the branch that moved, so one merge rescans every open bot pull request" >&2; }
-  grep -q 'MERGED_BASE: ${{ github.event.pull_request.base.ref }}' "$ROUTER_YML" ||
-    { RESCAN_OK=0; echo "FAIL: the conflict rescan filters on MERGED_BASE but nothing sets it, so the filter matches nothing" >&2; }
-fi
+# The filter itself, the bot pull requests aimed at the branch that moved, is run in the package
+# (conflict-rescan.test.ts, deep review R5); the router must hand it that branch.
+grep -q 'MERGED_BASE: ${{ github.event.pull_request.base.ref }}' "$ROUTER_YML" ||
+  { RESCAN_OK=0; echo "FAIL: the conflict rescan filters on MERGED_BASE but nothing sets it, so the filter matches nothing" >&2; }
 if [ "$RESCAN_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
 # A verdict is the gate marker AND a `**Verdict:**` line together. Comments carrying the
@@ -1217,48 +1178,22 @@ if [ ! -f "$SWEEP_SH" ]; then
   SWEEP_SH=/dev/null
 fi
 # Both paths are scripts the router runs (FR-174): the conflict sweep and the belt's pull request
-# sweep. Each must be called, source the shared rules, and decide through them.
+# sweep. Each must be called and installed, with the mergeable-state library the rules source.
 for path_sh in gate/detect-pr-conflicts/detect-pr-conflicts.sh belt/sweeps/sweep-bot-pull-requests.sh; do
-  if ! grep -qF "bash ./.github/actions/${path_sh}" "$ROUTER_YML" ||
-    ! grep -qF 'lib/gate-dispatch/gate-dispatch.sh"' "${ACTIONS_DIR}/${path_sh}" ||
-    ! grep -q 'ci="$(gate_ci "\$pr' "${ACTIONS_DIR}/${path_sh}" ||
-    ! grep -q 'dispatch_gate_if_due "\$pr' "${ACTIONS_DIR}/${path_sh}"; then
-    BELT_OK=0; echo "FAIL: both dispatch paths must source the merge-gate sweep and decide through gate_ci and dispatch_gate_if_due (${path_sh})" >&2
+  if ! grep -qF "bash ./.github/actions/${path_sh}" "$ROUTER_YML" || [ ! -f "${ACTIONS_DIR}/${path_sh}" ]; then
+    BELT_OK=0; echo "FAIL: the router does not run the merge-gate sweep ${path_sh}, or it is not installed" >&2
   fi
 done
-if ! grep -q 'agent-merge-gate-attempt' "$SWEEP_SH"; then
-  BELT_OK=0; echo "FAIL: the merge-gate sweep never counts gate attempts" >&2
+if [ ! -f "${HERE}/../../lib/mergeable/mergeable.sh" ]; then
+  BELT_OK=0; echo "FAIL: the mergeable-state library the merge-gate sweep sources is not installed" >&2
 fi
-if ! grep -qF 'marker_present("agent-merge-gate")) and (.body | contains("**Verdict:**"))' "$SWEEP_SH"; then
-  BELT_OK=0; echo "FAIL: verdict detection must pair the gate marker with a Verdict line" >&2
-fi
-# Through dispatch_route since P-07 (02/12/2026): an input is written <name>=<value>.
-if ! grep -qF '"attempts_so_far=$attempts"' "$SWEEP_SH"; then
-  BELT_OK=0; echo "FAIL: the dispatch must forward attempts_so_far" >&2
-fi
-# A second gate for a pull request whose gate is already queued or running reads the same CI
-# verdict and is cancelled by the single-slot merge-belt queue (two cancellations on 2026-09-06).
-if ! grep -q 'a merge-gate run is already live' "$SWEEP_SH"; then
-  BELT_OK=0; echo "FAIL: the dispatch must skip a pull request whose gate is already live" >&2
-fi
-# A conflicting pull request has no refs/pull/N/merge for GitHub to build, so a `pull_request`
-# CI workflow can never run on that head. Requiring a fresh verdict before dispatching deadlocks
-# the belt: only the gate resolves the conflict, and the gate never runs. The sweep falls back
-# to the branch's last verdict when, and only when, the pull request is conflicting.
-if ! grep -q 'conflicts, so CI cannot run on' "$SWEEP_SH"; then
-  BELT_OK=0
-  echo "FAIL: the sweep must gate a conflicting pull request that can never get fresh CI" >&2
-fi
-# That fallback has to read the computed mergeable state, polled rather than read once:
-# GitHub computes mergeability on demand and the first read answers UNKNOWN (or null through
-# REST), so a single read reports "not conflicting" for exactly the stale pull requests the
-# fallback is for. Observed twice in production.
-# mergeable_state is lib/mergeable's since X-06 (02/12/2026); the sweep sources it.
-if ! grep -q '^mergeable_state() {' "${HERE}/../../lib/mergeable/mergeable.sh" ||
-  ! grep -q '\[ "$(mergeable_state "$pr")" = "CONFLICTING" \]' "$SWEEP_SH"; then
-  BELT_OK=0
-  echo "FAIL: the sweep must poll the mergeable state; a single read answers UNKNOWN" >&2
-fi
+# What the shared rules decide is run in the package (deep review R5): both sweeps source them
+# and decide through gate_ci and dispatch_gate_if_due (gate-dispatch.test.ts); a verdict is the
+# gate marker with a Verdict line, and attempts are counted by their own marker
+# (gate-verdict-comments.test.ts); the dispatch forwards attempts_so_far and skips a pull request
+# whose gate is already live (gate-dispatch.test.ts); a conflicting pull request, which can never
+# get fresh CI, is gated on the branch's last verdict (gate-dispatch.test.ts); and the mergeable
+# state is polled past GitHub's first UNKNOWN (mergeable.test.ts, gate-conflict-check.test.ts).
 if [ "$BELT_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
 # GitHub delivers workflow_run only for CI runs whose actor is a human, so a bot pull request's
@@ -1330,12 +1265,8 @@ if grep -nE '^[[:space:]]+labels: [^|>].*,' "${GITHUB_DIR}/workflows"/agent-*.md
   LABELS_OK=0
   echo "FAIL: a worker passes comma-joined labels to a label action; use a block scalar, one label per line" >&2
 fi
-for action in add-issue-labels remove-issue-labels; do
-  if ! grep -qF 'split(/\r?\n|,/)' "${ACTIONS_DIR}/forge/${action}/action.yml"; then
-    LABELS_OK=0
-    echo "FAIL: ${action} must accept comma-separated labels as well as one per line" >&2
-  fi
-done
+# That both actions accept a comma as well as a line is run in the package
+# (issue-label-actions.test.ts, deep review R5).
 if [ "$LABELS_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
 # The agent's fix reaches the branch as a bundle applied fast-forward only (apply-agent-output).
@@ -1408,8 +1339,8 @@ for needle in 'RETRY_UNDER_MINUTES' 'ATTEMPT_MARKER' 'attempts_so_far' 'bash ./.
     echo "FAIL: implement worker lost its retry belt: no '$needle'" >&2
   }
 done
-# The re-dispatch itself is the script's (FR-086).
-grep -qF 'dispatch_route implement' "${HERE}/../../outcome/incomplete/redispatch-implement.sh" 2>/dev/null || {
+# The re-dispatch itself is the script's (FR-086), run in the package (implement-scripts.test.ts).
+[ -f "${HERE}/../../outcome/incomplete/redispatch-implement.sh" ] || {
   IMPLEMENT_RETRY_OK=0
   echo "FAIL: the implement retry no longer re-dispatches the implement operation" >&2
 }
@@ -1629,9 +1560,9 @@ else
 fi
 # A run that ended on the provider's temporary answer is an outage however long it ran, and is
 # asked before the refusal signature, which the CLI's wording of it matches (FR-123, incident I-38).
+# The classification is run in the package (retry-pending.test.ts, deep review R5).
 CLASSIFIER_SH="${HERE}/../../outcome/incomplete/classify-incomplete.sh"
-if [ -f "$CLASSIFIER_SH" ] && grep -q 'Just a moment' "$CLASSIFIER_SH" &&
-  grep -q 'elif \[ "\$transient" = true \]; then' "$CLASSIFIER_SH"; then
+if [ -f "$CLASSIFIER_SH" ]; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1661,7 +1592,7 @@ REFINE_MD="${GITHUB_DIR}/workflows/agent-refine.md"
 if [ -f "$REFINE_MD" ]; then
   if [ -f "${HERE}/../../refine/normalise-split-output/normalise-split-output.sh" ] &&
     sed -n '/^post-steps:$/,/^steps:$/p' "$REFINE_MD" | grep -q 'normalise-split-output/normalise-split-output.sh' &&
-    grep -q 'reused_children' "${HERE}/../../outcome/validate-refine-output/validate-refine-output.sh"; then
+    [ -f "${HERE}/../../outcome/validate-refine-output/validate-refine-output.sh" ]; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1687,7 +1618,7 @@ OUTCOME_SH="${HERE}/../../outcome/read-implement-outcome/read-implement-outcome.
 if [ -f "$IMPLEMENT_WORKER_MD" ]; then
   if grep -qF 'artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent' "$IMPLEMENT_WORKER_MD" &&
     grep -qF 'bash ./.github/actions/outcome/read-implement-outcome/read-implement-outcome.sh' "$IMPLEMENT_WORKER_MD" &&
-    [ -f "$OUTCOME_SH" ] && grep -q 'select(.type == "report_incomplete")' "$OUTCOME_SH"; then
+    [ -f "$OUTCOME_SH" ]; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1722,14 +1653,13 @@ fi
 
 # A diff holding a terminal escape sequence reaches the agent: gh 2.97 refuses to print one
 # without --allow-escape-sequences, and the gate crashed on a served repository #348 (22/11/2026).
-# Both fetches are scripts the workers run (FR-086).
+# Both fetches are scripts the workers run (FR-086), and each is run in the package against a gh
+# with and without the flag (diff-escape-sequences.test.ts, apply-review-subject.test.ts).
 for pair in "${MERGE_GATE_WORKER_MD}:gate/merge-gate/fetch-gate-context.sh" \
   "${GITHUB_DIR}/workflows/agent-apply-review.md:review/fetch-review-context/fetch-review-context.sh"; do
   worker="${pair%:*}"; fetch="${ACTIONS_DIR}/${pair##*:}"
   [ -f "$worker" ] || continue
-  if grep -qF "run: bash ./.github/actions/${pair##*:}" "$worker" &&
-    grep -q 'gh pr diff "\$PR" --repo "\$REPO" "\${diff_flags\[@\]}"' "$fetch" 2>/dev/null &&
-    ! grep -q 'gh pr diff "\$PR" --repo "\$REPO" >' "$fetch"; then
+  if grep -qF "run: bash ./.github/actions/${pair##*:}" "$worker" && [ -f "$fetch" ]; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1759,8 +1689,9 @@ if [ -f "$APPLY_REVIEW_MD" ]; then
 fi
 
 # A clean assessment left to a person is looked at again once its base merges unattended: the
-# sweep reads the installed policy, and both router sweeps hand it over (FR-109).
-if grep -q '^policy_merges_unattended()' "$SWEEP_SH" &&
+# sweep reads the installed policy, and both router sweeps hand it over (FR-109). The reading is
+# run in the package (gate-dispatch.test.ts).
+if [ -f "$SWEEP_SH" ] &&
   [ "$(grep -c 'AUTO_MERGE_TARGETS: "' "$ROUTER_YML")" -ge 2 ]; then
   PASS=$((PASS + 1))
 else
@@ -1890,13 +1821,35 @@ else
   echo "FAIL: a run whose setup failed is handed to a person for good, or the sweep has no slow lane (009 FR-010, FR-011)" >&2
 fi
 # A red CI run that is not the change's is re-run or waited out, and a pull request the gate gave
-# up on is told so (009 FR-012 to FR-014).
+# up on is told so (009 FR-012 to FR-014). Both are run in the package (gate-dispatch.test.ts).
 if grep -qF 'CI_RERUNS=' "$ROUTER_YML" && grep -qF 'RED_BASE_WAIT_HOURS=' "$ROUTER_YML" &&
-  grep -q '^announce_stranded()' "$SWEEP_SH" && grep -q '^rerun_if_runner_lost()' "$SWEEP_SH"; then
+  [ -f "$SWEEP_SH" ]; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
   echo "FAIL: the belt hands the gate a red run that is not the change's, or strands a pull request in silence (009 FR-012 to FR-014)" >&2
+fi
+# A red run older than its base's tip is not re-run or gated: the forge updates the branch under
+# merge or squash, a person takes it under rebase, and no empty commit is pushed (001 T243, D17).
+if grep -q '^update_if_base_moved()' "$SWEEP_SH" && grep -qF 'update_if_base_moved "$pr"' "$SWEEP_SH" &&
+  grep -qF '/update-branch" -f "expected_head_sha=' "$SWEEP_SH" &&
+  tr -d '\r' <"$ROUTER_YML" | grep -B1 -F 'bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh' | grep -qF 'MERGE_METHOD="' &&
+  tr -d '\r' <"$ROUTER_YML" | sed -n '/^  detect-pr-conflicts:/,/detect-pr-conflicts.sh$/p' | grep -qE '^ +MERGE_METHOD: "' &&
+  ! grep -rqF -- '--allow-empty' "${ACTIONS_DIR}/belt" "$SWEEP_SH"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: a red pull request whose base moved is gated on its stale run, or an empty commit is pushed (001 T243)" >&2
+fi
+# Schedules and the belt nudge wait for the armed variable, and nothing else does (001 T193, D17).
+if [ "$(tr -d '\r' <"$ROUTER_YML" | grep -c "vars.LOOP_ARMED == 'true'")" -eq 2 ] &&
+  tr -d '\r' <"$ROUTER_YML" | grep -qF "if: github.event_name != 'schedule' || vars.LOOP_ARMED == 'true'" &&
+  tr -d '\r' <"$ROUTER_YML" | grep -qF "if: always() && needs.classify.outputs.route != 'belt' && vars.LOOP_ARMED == 'true'" &&
+  tr -d '\r' <"$ROUTER_YML" | grep -qF "steps.route.outcome == 'skipped' && 'not-armed'"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1))
+  echo "FAIL: scheduled runs and the belt nudge must wait for LOOP_ARMED, and nothing else may (001 T193)" >&2
 fi
 # The evidence capture runs the repository's code and a browser, so it holds no secret; only the
 # publish job has the App's token (009 FR-027). Checked where the template is installed.
@@ -1924,32 +1877,36 @@ else
   PASS=$((PASS + 1))
 fi
 # Dependency updates are armed through the forge's auto-merge by the script, when installed at all
-# (009 FR-021).
+# (009 FR-021); the arming is run in the package (merge-dependency-updates.test.ts).
 if ! grep -qF 'merge-dependency-updates.sh' "$ROUTER_YML" ||
-  grep -qF -- '--auto "--$MERGE_METHOD"' "${HERE}/../../belt/merge-dependency-updates/merge-dependency-updates.sh"; then
+  [ -f "${HERE}/../../belt/merge-dependency-updates/merge-dependency-updates.sh" ]; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
-  echo "FAIL: dependency updates are installed but not armed through the forge's auto-merge (009 FR-021)" >&2
+  echo "FAIL: dependency updates are routed to merge-dependency-updates.sh, which is not installed (009 FR-021)" >&2
 fi
-# A finished change the run could not publish is applied onto the branch point as it is now and
-# proposed, or handed to a person on a real conflict (009 FR-017).
+# Implement is staged and its conclude publishes the change with the App, replayed onto the branch
+# point as it is now, or hands a real conflict to a person (007 T215, 009 FR-017). gh-aw writes
+# nothing of the agent's, so there is no second path that could publish it twice.
 if [ ! -f "$IMPLEMENT_WORKER_MD" ] || {
-  grep -qF "run: bash ./.github/actions/implement/recover-stale-patch/recover-stale-patch.sh" "$IMPLEMENT_WORKER_MD" &&
-    grep -qF "needs.recover_patch.outputs.result != 'opened'" "$IMPLEMENT_WORKER_MD" &&
+  grep -qE '^  staged: true' "$IMPLEMENT_WORKER_MD" &&
+    grep -qF "run: bash ./.github/actions/implement/recover-stale-patch/recover-stale-patch.sh" "$IMPLEMENT_WORKER_MD" &&
+    grep -qF "pr-number: \${{ steps.publish.outputs.pr }}" "$IMPLEMENT_WORKER_MD" &&
+    ! grep -qF "created_pr_number" "$IMPLEMENT_WORKER_MD" &&
     [ -f "${HERE}/../../implement/recover-stale-patch/recover-stale-patch.sh" ]
 }; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
-  echo "FAIL: a change the run could not publish is lost with the run (009 FR-017)" >&2
+  echo "FAIL: implement's change is not published by its staged conclude, or a second path could publish it (007 T215, 009 FR-017)" >&2
 fi
 # No model starts on a closed issue: every installed issue worker requires it open (009 FR-018).
 CLOSED_ISSUE_WORKERS=""
 for worker in "${GITHUB_DIR}"/workflows/agent-implement.md "${GITHUB_DIR}"/workflows/agent-refine.md "${GITHUB_DIR}"/workflows/agent-triage.md; do
   [ -f "$worker" ] || continue
   if [ "${worker##*/}" = agent-implement.md ]; then
-    grep -qF "require-open-issue/require-open-issue.sh" "${HERE}/../../implement/check-implement-eligibility/check-eligibility.sh" || CLOSED_ISSUE_WORKERS="${CLOSED_ISSUE_WORKERS} ${worker##*/}"
+    # Its eligibility skipping a closed issue is run in the package (implement-blockers.test.ts).
+    [ -f "${HERE}/../../forge/require-open-issue/require-open-issue.sh" ] || CLOSED_ISSUE_WORKERS="${CLOSED_ISSUE_WORKERS} ${worker##*/}"
   elif ! grep -qF "run: bash ./.github/actions/forge/require-open-issue/require-open-issue.sh" "$worker" ||
     ! grep -qF "if: needs.reserve.outputs.open == 'true'" "$worker"; then
     CLOSED_ISSUE_WORKERS="${CLOSED_ISSUE_WORKERS} ${worker##*/}"

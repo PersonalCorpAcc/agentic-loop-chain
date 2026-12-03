@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/measure-change-reach/measure-change-reach.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/measure-change-reach/measure-change-reach.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # How far a pull request reaches, measured before any model reads it (feature 009 FR-001 to
 # FR-004). The merge gate's most consequential input is computed here from facts a shell can
 # check: which paths the change touches and how big it is.
 #
-#   high    an owner path, or a size at or over a high threshold: a person decides
+#   high    an owner path, a size at or over a high threshold, or a package the change adds
+#           (when the dependency patterns are set): a person decides
 #   medium  a sensitive path, an owner-path migration that only adds schema, or a size at or over
 #           a medium threshold:
 #           the agent is told, and any doubt is a person's
@@ -28,6 +29,10 @@
 #                      path class (tests, generated code: the stack packs' and the profile's)
 #   HIGH_FILES HIGH_LINES MEDIUM_FILES MEDIUM_LINES   whole numbers; 0 turns a threshold off
 #   MIGRATION_FILES MIGRATION_EXCLUDE                 the packs' migration patterns (may be empty)
+#   DEPENDENCY_FILES   extended regular expression naming the manifests and lockfiles where a
+#                      package is declared; empty turns the new-dependency check off (007 T194)
+#   DEPENDENCY_DECLARATIONS  extended regular expression matching a declaration without its
+#                      version, so a bump removes and adds the same text and only a new one is left
 #   CODEOWNERS_FILE    the repository's CODEOWNERS, when it has one
 # Outputs: level, high (true|false), owner_hit (true|false), owners (space separated),
 #          signals (one per line), files_counted, lines_counted.
@@ -61,7 +66,7 @@ matching() {
 joined() { printf '%s\n' "$1" | grep -v '^$' | tr '\n' ' ' | sed 's/ $//'; }
 
 problem=""
-for name in OWNER_PATHS SENSITIVE_PATHS IGNORE_PATHS MIGRATION_FILES MIGRATION_EXCLUDE; do
+for name in OWNER_PATHS SENSITIVE_PATHS IGNORE_PATHS MIGRATION_FILES MIGRATION_EXCLUDE DEPENDENCY_FILES DEPENDENCY_DECLARATIONS; do
   pattern="${!name:-}"
   [ -n "$pattern" ] || continue
   # grep answers 2 for an expression it cannot compile, distinct from 1 for no match.
@@ -128,6 +133,40 @@ else
     { raise high; signal "${files_counted} files changed, at or over the high threshold of ${HIGH_FILES}"; }
   [ "${HIGH_LINES}" -gt 0 ] && [ "$lines_counted" -ge "$HIGH_LINES" ] &&
     { raise high; signal "${lines_counted} lines changed, at or over the high threshold of ${HIGH_LINES}"; }
+
+  # A package the change adds is a person's to approve (feature 007 T194, D17): an agent can pull
+  # in a package nobody chose, or one whose name only resembles the intended one. Read from every
+  # changed manifest and lockfile, ignored ones included, since an ignored path still installs what
+  # it declares. A declaration the change adds and does not also remove is new; a version bump
+  # removes and adds the same text. A file whose diff the forge did not send (a large lockfile)
+  # cannot rule a new package out, so it is high too: fail closed, as everything here does.
+  if [ -n "${DEPENDENCY_FILES:-}" ] && [ -n "${DEPENDENCY_DECLARATIONS:-}" ]; then
+    added_declarations=""
+    removed_declarations=""
+    unread_manifests=""
+    while IFS= read -r manifest; do
+      [ -n "$manifest" ] || continue
+      patch="$(jq -r --arg f "$manifest" '.[] | select(.filename == $f) | .patch' <<<"$files_json")"
+      if [ -z "$patch" ]; then
+        unread_manifests="${unread_manifests}${unread_manifests:+$'\n'}${manifest}"
+        continue
+      fi
+      added_declarations="${added_declarations}"$'\n'"$(printf '%s\n' "$patch" | grep '^[+]' | grep -v '^[+][+][+] ' | cut -c2- | grep -oE -- "$DEPENDENCY_DECLARATIONS" || true)"
+      removed_declarations="${removed_declarations}"$'\n'"$(printf '%s\n' "$patch" | grep '^[-]' | grep -v '^[-][-][-] ' | cut -c2- | grep -oE -- "$DEPENDENCY_DECLARATIONS" || true)"
+    done < <(jq -r '.[] | select(.status != "removed") | .filename' <<<"$files_json" | grep -E -- "$DEPENDENCY_FILES" || true)
+    # One collation for both sides, or comm reads a sorted list as unsorted.
+    new_dependencies="$(LC_ALL=C comm -23 <(printf '%s\n' "$added_declarations" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u) \
+      <(printf '%s\n' "$removed_declarations" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u) | sed 's/^[[:space:]]*//')"
+    if [ -n "$new_dependencies" ]; then
+      raise high
+      # Separated by semicolons: a declaration can hold a space (`<PackageReference Include=...`).
+      signal "new dependencies, which a person approves: $(printf '%s\n' "$new_dependencies" | paste -sd ';' - | sed 's/;/; /g')"
+    fi
+    if [ -n "$unread_manifests" ]; then
+      raise high
+      signal "dependency files changed whose diff could not be read, so a new package cannot be ruled out: $(joined "$unread_manifests")"
+    fi
+  fi
 
   if [ -n "$additive" ]; then
     raise medium

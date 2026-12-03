@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/resolve-merge-base/resolve-merge-base.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/resolve-merge-base/resolve-merge-base.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Which branch is this gate's pull request aimed at? The merge belt's lock is keyed on it
 # (FR-033). Never answers with nothing: an empty key puts every gate back into one queue.
