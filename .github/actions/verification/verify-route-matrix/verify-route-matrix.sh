@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -1831,15 +1831,14 @@ else
 fi
 # A red run older than its base's tip is not re-run or gated: the forge updates the branch under
 # merge or squash, a person takes it under rebase, and no empty commit is pushed (001 T243, D17).
-if grep -q '^update_if_base_moved()' "$SWEEP_SH" && grep -qF 'update_if_base_moved "$pr"' "$SWEEP_SH" &&
-  grep -qF '/update-branch" -f "expected_head_sha=' "$SWEEP_SH" &&
-  tr -d '\r' <"$ROUTER_YML" | grep -B1 -F 'bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh' | grep -qF 'MERGE_METHOD="' &&
-  tr -d '\r' <"$ROUTER_YML" | sed -n '/^  detect-pr-conflicts:/,/detect-pr-conflicts.sh$/p' | grep -qE '^ +MERGE_METHOD: "' &&
-  ! grep -rqF -- '--allow-empty' "${ACTIONS_DIR}/belt" "$SWEEP_SH"; then
+# What the sweep does is run, not grepped, by gate-dispatch.test.ts (round six review, 03/12/2026);
+# this holds only the wiring: both routes that dispatch the gate pass the profile's merge method.
+if tr -d '\r' <"$ROUTER_YML" | grep -B1 -F 'bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh' | grep -qF 'MERGE_METHOD="' &&
+  tr -d '\r' <"$ROUTER_YML" | sed -n '/^  detect-pr-conflicts:/,/detect-pr-conflicts.sh$/p' | grep -qE '^ +MERGE_METHOD: "'; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
-  echo "FAIL: a red pull request whose base moved is gated on its stale run, or an empty commit is pushed (001 T243)" >&2
+  echo "FAIL: a route that dispatches the gate does not pass the profile's merge method, which decides how a moved base is handled (001 T243)" >&2
 fi
 # Schedules and the belt nudge wait for the armed variable, and nothing else does (001 T193, D17).
 if [ "$(tr -d '\r' <"$ROUTER_YML" | grep -c "vars.LOOP_ARMED == 'true'")" -eq 2 ] &&

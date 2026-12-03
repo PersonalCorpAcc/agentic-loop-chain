@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/gate-review/decide-review-outcome.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/gate-review/decide-review-outcome.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The merge gate's verdict under `gate.mode: review` (feature 007 X08, FR-024), from what the
 # agent wrote and the rules the workflow owns.
