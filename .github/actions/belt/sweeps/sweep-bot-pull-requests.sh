@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/sweep-bot-pull-requests.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/sweep-bot-pull-requests.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The belt's pull request sweep (moved out of the router's inline script, FR-174): for
 # every open, non-draft bot pull request on this repository, approve its CI runs that wait for
@@ -70,7 +70,7 @@ gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
       already=$(gh api "repos/$REPO/issues/$pr_number/comments?per_page=100" --paginate \
         --jq ".[] | select(.body | contains(\"$marker\")) | .id" 2>/dev/null | grep -c . || true)
       if [ "${already:-0}" -eq 0 ]; then
-        body="${marker}"$'\n\n'"No ${CI_WORKFLOW_NAME} run has appeared on this pull request head after ${waited} minutes, so the merge gate has nothing to read and cannot decide anything."$'\n\n'"A pull request opened with the workflow token raises no events, which is the usual cause. The remedy is the framework App-token trigger: an empty commit pushed with the App identity, which is an event the forge does deliver. See the consumer skill, section: When no CI run appears on a bot pull request."
+        body="${marker}"$'\n\n'"No ${CI_WORKFLOW_NAME} run has appeared on this pull request head after ${waited} minutes, so the merge gate has nothing to read and cannot decide anything."$'\n\n'"A pull request opened with the workflow token raises no events, which is the usual cause. The remedy is an event a person raises: close and reopen this pull request, or update its branch from its base; the loop pushes no empty commit. See the consumer skill, section: When no CI run appears on a bot pull request."
         gh pr comment "$pr_number" --repo "$REPO" --body "$body" >/dev/null ||
           echo "::warning::Could not comment on PR #$pr_number."
       fi
