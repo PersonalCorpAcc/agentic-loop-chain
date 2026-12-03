@@ -42,7 +42,7 @@ runs:
         marker="<!-- implement-issue: ${ISSUE_NUMBER} -->"
         # Already there only on a line of its own: the same marker quoted in the agent's prose
         # is not one, and every reader ignores it (resolve-pr-issue.sh marker_issues).
-        if printf '%s\n' "$neutralised" | tr -d '\r' | grep -qxE -- "[[:space:]]*${marker}[[:space:]]*"; then
+        if printf '%s\n' "$neutralised" | tr -d '\r' | grep -cxE -- "[[:space:]]*${marker}[[:space:]]*" >/dev/null; then
           printf '%s\n' "$neutralised" > /tmp/pr-body.md
         else
           printf '%s\n\n%s\n' "$neutralised" "$marker" > /tmp/pr-body.md

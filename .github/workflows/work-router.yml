@@ -145,6 +145,8 @@ on:
           - sync-stages
           - belt
           - validate
+          # The runner-side half of doctor (FR-059, 001 T139).
+          - doctor
           - release
           # CI's own report of a break no agent's pull request will fix (FR-153).
           - ci-break
@@ -1173,6 +1175,7 @@ jobs:
           sparse-checkout: |
             .github/actions/gate/detect-pr-conflicts
             .github/actions/lib/gate-dispatch
+            .github/actions/lib/grep-q
             .github/actions/tracking/resolve-pr-issue
             .github/actions/lib/markers
             .github/actions/stages/base-churn
@@ -1737,3 +1740,60 @@ jobs:
           reason: ${{ job.status == 'success' && 'acted' || steps.credit.outcome == 'failure' && 'no-model-credit' || 'invalid-input' }}
           route: validate
           detail: "${{ job.status == 'success' && 'The route matrix and every composite manifest agree with the installed files, and the model credential can pay.' || steps.credit.outcome == 'failure' && 'The installed files agree, but the account behind the model credential will not pay for a run.' || 'The route matrix or a composite manifest disagrees with the installed files; the run log names which.' }}"
+
+  # The runner-side half of doctor (FR-059, 001 T139): what `doctor --forge` cannot ask from a
+  # laptop. It runs on the agent tier, so a run that never leaves the queue is itself the answer
+  # that no runner with those labels is online; it mints the App's token and writes one label with
+  # it, the first thing every route does and the thing an App that is not installed, or a wrong
+  # key, refuses; and it asks the model host (and the memory host, when enabled) from where an
+  # agent would. `doctor --forge` reads the latest of these runs and names the step that failed.
+  # Started by hand: gh workflow run work-router.yml -f operation=doctor.
+  doctor:
+    needs: classify
+    if: needs.classify.outputs.route == 'doctor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mint the App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Write one label with the App token
+        id: label
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          LABEL: "bot-working"
+        run: bash ./.github/actions/verification/runner-probe/write-probe-label.sh
+      - name: Ask whether the model credential can pay
+        id: credit
+        if: always()
+        env:
+          CREDENTIAL: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROBE: ""
+          MODEL: "claude-sonnet-5"
+          REFUSAL_SIGNATURE: "insufficient_quota|billing_error|credit balance is too low|payment_required|authentication_failed|invalid_api_key|invalid api key"
+        run: bash ./.github/actions/verification/probe-model-credit/probe-model-credit.sh
+      - name: Reach the model gateway
+        id: gateway
+        if: always()
+        env:
+          HOST_NAME: model gateway
+          HOST_URL: "https://api.anthropic.com/v1"
+        run: bash ./.github/actions/verification/runner-probe/probe-host.sh
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/outcome/record-outcome
+        with:
+          outcome: ${{ job.status == 'success' && 'acted' || 'failed' }}
+          reason: ${{ job.status == 'success' && 'acted' || steps.app-token.outcome == 'failure' && 'credential-refused' || steps.label.outcome == 'failure' && 'credential-refused' || steps.credit.outcome == 'failure' && 'no-model-credit' || 'egress-blocked' }}
+          route: doctor
+          detail: "${{ job.status == 'success' && format('The agent tier ran this probe on {0}: the App token minted, a label was written with it and the model host answered.', runner.name) || (steps.app-token.outcome == 'failure' || steps.label.outcome == 'failure') && 'The App token did not mint, or may not write a label on this repository; no route can claim work here.' || steps.credit.outcome == 'failure' && 'The App works, and the account behind the model credential will not pay for a run.' || 'The App works, and this runner cannot reach a host an agent needs; the run log names which.' }}"
