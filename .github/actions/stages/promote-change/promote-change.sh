@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Move the changes that are ready one stage along the chain (FR-031).
 #
@@ -250,15 +250,17 @@ add_label() {
   gh api --method POST "repos/${REPO}/issues/${issue}/labels" -f "labels[]=${name}" >/dev/null 2>&1
 }
 
-# Whether an issue is open, from the forge. Unreadable is not open. The look-back reads every
+# Whether an issue is closed, from the forge. Unreadable is not closed: a transient API error
+# must not skip the hold or the rollback label on an open issue, so a state that cannot be read
+# is treated as open, which fails safe (007 T217, round six review 03/12/2026). The look-back reads every
 # change ever merged into a stage, so most of what it meets belongs to closed issues, and a label
 # or a comment on one of those reopens nothing and tells nobody: it is noise on work long finished,
 # and a side effect on closed work (007 T217, decision D17). What this route cannot carry for a
 # closed issue is named in the promotion pull request instead.
-issue_is_open() {
+issue_is_closed() {
   local state
   state="$(gh issue view "$1" --repo "$REPO" --json state --jq '.state' 2>/dev/null)" || return 1
-  [ "$(printf '%s' "$state" | tr -d '\r')" = OPEN ]
+  [ "$(printf '%s' "$state" | tr -d '\r')" = CLOSED ]
 }
 
 # Every pull request merged into a stage, as the forge lists them (newest created first), passed
@@ -927,7 +929,7 @@ for index in "${!stages[@]}"; do
     # here is what stops the next stage in the chain from taking it (FR-053).
     if [ "${#change_ids[@]}" -gt 0 ] && reverted="$(was_rolled_back "$previous" "${change_ids[@]}")"; then
       note "::warning::Issue #${issue} was reverted on ${previous} by ${reverted:0:8}; not promoting it to ${next}."
-      if ! issue_is_open "$issue"; then
+      if issue_is_closed "$issue"; then
         note "Issue #${issue} is closed, so it is not labelled or commented on; the promotion pull request into ${next} names it."
         uncarried+=("- #${issue} (from #${pr}): reverted on \`${previous}\` by \`${reverted:0:8}\`, so it does not travel")
         skipped_because "rollback"
@@ -991,7 +993,7 @@ for index in "${!stages[@]}"; do
       # merge time and the conflict would come back. Under any method the agent's push is a
       # bundle applied fast-forward only, and a resolution is not a fast-forward.
       conflict_subject="$(git log -1 --format=%s "$conflict_sha" 2>/dev/null || true)"
-      if ! issue_is_open "$issue"; then
+      if issue_is_closed "$issue"; then
         note "::warning::Issue #${issue} is closed and ${conflict_sha:0:8} does not apply onto ${next}; nothing is written on a closed issue, and the promotion pull request into ${next} names the conflict."
         uncarried+=("- #${issue} (from #${pr}): \`${conflict_sha:0:8}\` (${conflict_subject:-no subject}) does not apply onto \`${next}\`; conflicting files: ${conflict_files:-not recorded}")
         skipped_because "conflict-handed-off"
