@@ -42,7 +42,7 @@ fi
 
 # 2. A branch this loop did not name is a branch nothing downstream can recognise, and
 #    `preserve-branch-name` is what stops the framework salting it.
-if [ -n "${BRANCH_PATTERN:-}" ] && ! printf '%s' "$head_branch" | grep -qE "${BRANCH_PATTERN}"; then
+if [ -n "${BRANCH_PATTERN:-}" ] && ! printf '%s' "$head_branch" | grep -cE "${BRANCH_PATTERN}" >/dev/null; then
   problems+=("its head branch '${head_branch}' does not match the template this loop names branches with ('${BRANCH_PATTERN}')")
 fi
 

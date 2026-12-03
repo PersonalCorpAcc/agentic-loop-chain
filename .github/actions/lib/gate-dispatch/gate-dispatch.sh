@@ -30,6 +30,8 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../../tracking/resolve-pr-issue/resolve-pr-issue.sh"
 # The gate's markers are read by the one rule (deep review P-02): on a line of their own, outside a
 # fence, so a verdict quoted in a comment is not a verdict.
+# shellcheck source=SCRIPTDIR/../../lib/grep-q/grep-q.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/grep-q/grep-q.sh"
 # shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 # shellcheck source=SCRIPTDIR/../../lib/router-dispatch/router-dispatch.sh
@@ -140,7 +142,7 @@ latest_gate_verdict_word() {
 policy_merges_unattended() {
   local base="$1"
   [ "${AUTO_MERGE_MODE:-off}" != off ] && [ -n "$base" ] || return 1
-  printf '%s\n' "${AUTO_MERGE_TARGETS:-}" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -qxF -- "$base"
+  printf '%s\n' "${AUTO_MERGE_TARGETS:-}" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep_q -xF -- "$base"
 }
 
 # Failed gate attempts (the attempt marker) since a CI verdict's time, on the pull request and

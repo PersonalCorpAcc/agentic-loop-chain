@@ -8,6 +8,12 @@
 
 set -euo pipefail
 
+# Under pipefail, `producer | grep -q` fails on timing: grep -q exits at its first match, the producer
+# (still writing a file larger than the pipe buffer, as the router is) dies of SIGPIPE, and the
+# pipeline reports failure for a pattern that is there (hosted verify 727, the python shape,
+# 03/12/2026). grep_q reads all of its input and answers as grep -q does.
+grep_q() { grep -c "$@" >/dev/null; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The .github folder (or the catalogue) and its actions, found by name rather than by counting
 # levels, so it holds however deeply the actions are grouped (deep review, 01/12/2026).
@@ -589,7 +595,7 @@ else
   # reads (feature 007 QA-12: the two checks read different shapes and had drifted).
   while IFS= read -r used; do
     [ -n "$used" ] || continue
-    if ! printf '%s\n' "${OUTCOME_REASONS[@]}" | grep -qxF "$used"; then
+    if ! printf '%s\n' "${OUTCOME_REASONS[@]}" | grep_q -xF "$used"; then
       OUTCOME_OK=0
       echo "FAIL: reason '${used}' is written in an installed file but is not in the enumeration in record-outcome.sh" >&2
     fi
@@ -1117,7 +1123,7 @@ ACTIVATION_OK=1
 [ -n "$TOP_IF" ] || { ACTIVATION_OK=0; echo "FAIL: could not read the merge-gate worker's top-level if" >&2; }
 while read -r job; do
   [ -n "$job" ] || continue
-  if tr -d '\r' <"$MERGE_GATE_WORKER_MD" | sed -n "/^  ${job}:$/,/^  [a-z_]*:$/p" | grep -q '^    needs:' &&
+  if tr -d '\r' <"$MERGE_GATE_WORKER_MD" | sed -n "/^  ${job}:$/,/^  [a-z_]*:$/p" | grep_q '^    needs:' &&
     ! grep -qx "$job" <<<"$ON_NEEDS"; then
     ACTIVATION_OK=0
     echo "FAIL: merge-gate top-level if reads needs.${job}, which has its own needs and is not in on.needs; activation would read it before it runs" >&2
@@ -1144,7 +1150,7 @@ case "$BELT_KEY" in
 esac
 grep -q '^  resolve-merge-base:$' "$ROUTER_YML" ||
   { BELT_LOCK_OK=0; echo "FAIL: work-router.yml has no resolve-merge-base job, so the belt's key would be empty and every gate would share one queue" >&2; }
-grep -A3 '^  call-merge-gate:$' "$ROUTER_YML" | grep -q 'needs: \[classify, resolve-merge-base\]' ||
+grep -A3 '^  call-merge-gate:$' "$ROUTER_YML" | grep_q 'needs: \[classify, resolve-merge-base\]' ||
   { BELT_LOCK_OK=0; echo "FAIL: call-merge-gate must need resolve-merge-base, or its key reads an output that was never produced" >&2; }
 if [ "$BELT_LOCK_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
 
@@ -1346,8 +1352,8 @@ done
 }
 # Park and retry are mutually exclusive: the retry path must never add the review label, and
 # the park path must never re-dispatch.
-grep -A3 'Flag for human review' "$IMPLEMENT_WORKER_MD" | grep -q "retry != 'true'" ||
-  grep -B3 'Flag for human review' "$IMPLEMENT_WORKER_MD" | grep -q "retry != 'true'" || {
+grep -A3 'Flag for human review' "$IMPLEMENT_WORKER_MD" | grep_q "retry != 'true'" ||
+  grep -B3 'Flag for human review' "$IMPLEMENT_WORKER_MD" | grep_q "retry != 'true'" || {
     IMPLEMENT_RETRY_OK=0
     echo "FAIL: the implement worker must not flag review on a run it is about to retry" >&2
   }
@@ -1355,7 +1361,7 @@ if [ "$IMPLEMENT_RETRY_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL +
 
 # A failed attempt must not strip `implement`: identify-gate-subject refuses an issue
 # without it, so the first crash would starve every retry at the subject check.
-if grep -A6 'Park the issue' "$MERGE_GATE_WORKER_MD" | grep -q 'REVIEW_LABEL' &&
+if grep -A6 'Park the issue' "$MERGE_GATE_WORKER_MD" | grep_q 'REVIEW_LABEL' &&
   ! grep -qF 'labels: ${{ env.WORKING_LABEL }},${{ env.IMPLEMENT_LABEL }}' "$MERGE_GATE_WORKER_MD"; then
   PASS=$((PASS + 1))
 else
@@ -1392,7 +1398,7 @@ if [ -f "${GITHUB_DIR}/workflows/agent-triage.md" ]; then
 fi
 
 for route in refine implement triage apply-review merge-gate audit bot-approve \
-  audit-close cleanup-artifacts belt validate release ci-break base-churn docs-audit; do
+  audit-close cleanup-artifacts belt validate doctor release ci-break base-churn docs-audit; do
   if grep -q "route == '${route}'" "$ROUTER_YML"; then
     PASS=$((PASS + 1))
   else
@@ -1465,7 +1471,7 @@ for variable in $FOREIGN_CREDENTIAL_VARS; do
   # OPENAI_API_KEY, which is what this engine reads (feature 007 T113). So `secrets.<name>` is not
   # a use of the variable; the variable a file sets or reads is.
   while read -r scanned; do
-    if sed -E 's/secrets\.[A-Za-z0-9_]+//g' "$scanned" | grep -qF "$variable"; then offenders="${offenders} ${scanned##*/}"; fi
+    if sed -E 's/secrets\.[A-Za-z0-9_]+//g' "$scanned" | grep_q -F "$variable"; then offenders="${offenders} ${scanned##*/}"; fi
   done < <(engine_scan_files)
 
   if [ -z "$offenders" ]; then
@@ -1552,7 +1558,7 @@ for check in \
     echo "FAIL: ${why}" >&2
   fi
 done
-if [ ! -f "$MERGE_GATE_MD" ] || grep -qF "run: bash ./.github/actions/gate/merge-gate/hand-failed-merge.sh" "$MERGE_GATE_MD"; then
+if [ ! -f "$MERGE_GATE_MD" ] || grep_q -F "run: bash ./.github/actions/gate/merge-gate/hand-failed-merge.sh" "$MERGE_GATE_MD"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1591,7 +1597,7 @@ fi
 REFINE_MD="${GITHUB_DIR}/workflows/agent-refine.md"
 if [ -f "$REFINE_MD" ]; then
   if [ -f "${HERE}/../../refine/normalise-split-output/normalise-split-output.sh" ] &&
-    sed -n '/^post-steps:$/,/^steps:$/p' "$REFINE_MD" | grep -q 'normalise-split-output/normalise-split-output.sh' &&
+    sed -n '/^post-steps:$/,/^steps:$/p' "$REFINE_MD" | grep_q 'normalise-split-output/normalise-split-output.sh' &&
     [ -f "${HERE}/../../outcome/validate-refine-output/validate-refine-output.sh" ]; then
     PASS=$((PASS + 1))
   else
@@ -1603,7 +1609,7 @@ fi
 # The implement agent works on a branch made for it and names that branch in create_pull_request,
 # which builds the pull request from the local branch of that name (FR-115, incident I-40).
 if [ -f "$IMPLEMENT_WORKER_MD" ]; then
-  if sed -n '/^pre-agent-steps:$/,/^safe-outputs:$/p' "$IMPLEMENT_WORKER_MD" | grep -q 'git switch -C "\$WORK_BRANCH"' &&
+  if sed -n '/^pre-agent-steps:$/,/^safe-outputs:$/p' "$IMPLEMENT_WORKER_MD" | grep_q 'git switch -C "\$WORK_BRANCH"' &&
     grep -qF 'branch: "${{ env.WORK_BRANCH }}"' "$IMPLEMENT_WORKER_MD"; then
     PASS=$((PASS + 1))
   else
@@ -1717,7 +1723,7 @@ fi
 CLOCKED_WORKERS=""
 for worker in "${GITHUB_DIR}"/workflows/agent-*.md; do
   [ -f "$worker" ] || continue
-  if tr -d '\r' <"$worker" | grep -qE '^ *schedule:'; then CLOCKED_WORKERS="${CLOCKED_WORKERS} ${worker##*/}"; fi
+  if tr -d '\r' <"$worker" | grep_q -E '^ *schedule:'; then CLOCKED_WORKERS="${CLOCKED_WORKERS} ${worker##*/}"; fi
 done
 if [ -z "$CLOCKED_WORKERS" ]; then
   PASS=$((PASS + 1))
@@ -1733,13 +1739,13 @@ BELT_BLOCK="$(tr -d '\r' <"$ROUTER_YML" | sed -n '/^  belt:$/,/^  [a-z][a-z0-9-]
 DIGEST_SCRIPT="${HERE}/../../belt/loop-digest/loop-digest.sh"
 [ -f "$DIGEST_SCRIPT" ] && [ -f "${HERE}/../../belt/loop-digest/action.yml" ] ||
   { DIGEST_OK=0; echo "FAIL: the loop digest's action is not installed (009 FR-022)" >&2; }
-if tr -d '\r' <"$ROUTER_YML" | grep -q 'uses: ./.github/actions/belt/loop-digest'; then
+if tr -d '\r' <"$ROUTER_YML" | grep_q 'uses: ./.github/actions/belt/loop-digest'; then
   grep -q 'uses: ./.github/actions/belt/loop-digest' <<<"$BELT_BLOCK" ||
     { DIGEST_OK=0; echo "FAIL: the loop digest runs outside the belt (009 FR-022)" >&2; }
   [ "$(grep -c 'uses: ./.github/actions/belt/loop-digest' <<<"$BELT_BLOCK")" -eq 1 ] ||
     { DIGEST_OK=0; echo "FAIL: the belt runs the loop digest more than once (009 FR-022)" >&2; }
 fi
-if cat "${HERE}"/../../belt/loop-digest/* 2>/dev/null | tr -d '\r' | grep -qE '^ *schedule:'; then
+if cat "${HERE}"/../../belt/loop-digest/* 2>/dev/null | tr -d '\r' | grep_q -E '^ *schedule:'; then
   DIGEST_OK=0
   echo "FAIL: the loop digest carries a schedule of its own (009 SC-004)" >&2
 fi
@@ -1764,7 +1770,7 @@ fi
 # Feature 009 FR-020. audit-close labels a report nobody actioned, and the audit's backpressure
 # does not count a report so labelled.
 if grep -qF "stale-label: " "$ROUTER_YML" && grep -qF "stale-days: " "$ROUTER_YML" &&
-  { [ ! -f "$AUDIT_WORKER_MD" ] || grep -qE '^ *query: "is:issue is:open label:audit -label:[^"]+"' "$AUDIT_WORKER_MD"; }; then
+  { [ ! -f "$AUDIT_WORKER_MD" ] || grep_q -E '^ *query: "is:issue is:open label:audit -label:[^"]+"' "$AUDIT_WORKER_MD"; }; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1799,7 +1805,7 @@ if [ -n "$DOCS_BELT" ]; then
     grep -qF "run: bash ./.github/actions/audit/start-docs-audit/start-docs-audit.sh" <<<"$DOCS_BELT" &&
     [ -f "${HERE}/../../audit/start-docs-audit/start-docs-audit.sh" ] && [ -f "$DOCS_AUDIT_MD" ] &&
     [ "${DOCS_EVERY:-0}" -gt 0 ] && [ -n "$DOCS_LABEL" ] &&
-    tr -d '\r' <"$DOCS_AUDIT_MD" | grep -qE "^  DOCS_AUDIT_LABEL: \"?${DOCS_LABEL}\"?$"; then
+    tr -d '\r' <"$DOCS_AUDIT_MD" | grep_q -E "^  DOCS_AUDIT_LABEL: \"?${DOCS_LABEL}\"?$"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1814,7 +1820,7 @@ fi
 # A run whose setup failed is parked for a retry, label kept, and the sweep has its waits and
 # its slow lane (009 FR-010, FR-011).
 if grep -qF 'SLOW_RETRY_DAYS=' "$ROUTER_YML" && grep -qF 'CONFIG_RETRY_HOURS=' "$ROUTER_YML" &&
-  { [ ! -f "$IMPLEMENT_WORKER_MD" ] || grep -qF "|| 'configuration' }} -->" "$IMPLEMENT_WORKER_MD"; }; then
+  { [ ! -f "$IMPLEMENT_WORKER_MD" ] || grep_q -F "|| 'configuration' }} -->" "$IMPLEMENT_WORKER_MD"; }; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1833,8 +1839,8 @@ fi
 # merge or squash, a person takes it under rebase, and no empty commit is pushed (001 T243, D17).
 # What the sweep does is run, not grepped, by gate-dispatch.test.ts (round six review, 03/12/2026);
 # this holds only the wiring: both routes that dispatch the gate pass the profile's merge method.
-if tr -d '\r' <"$ROUTER_YML" | grep -B1 -F 'bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh' | grep -qF 'MERGE_METHOD="' &&
-  tr -d '\r' <"$ROUTER_YML" | sed -n '/^  detect-pr-conflicts:/,/detect-pr-conflicts.sh$/p' | grep -qE '^ +MERGE_METHOD: "'; then
+if tr -d '\r' <"$ROUTER_YML" | grep -B1 -F 'bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh' | grep_q -F 'MERGE_METHOD="' &&
+  tr -d '\r' <"$ROUTER_YML" | sed -n '/^  detect-pr-conflicts:/,/detect-pr-conflicts.sh$/p' | grep_q -E '^ +MERGE_METHOD: "'; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1842,9 +1848,9 @@ else
 fi
 # Schedules and the belt nudge wait for the armed variable, and nothing else does (001 T193, D17).
 if [ "$(tr -d '\r' <"$ROUTER_YML" | grep -c "vars.LOOP_ARMED == 'true'")" -eq 2 ] &&
-  tr -d '\r' <"$ROUTER_YML" | grep -qF "if: github.event_name != 'schedule' || vars.LOOP_ARMED == 'true'" &&
-  tr -d '\r' <"$ROUTER_YML" | grep -qF "if: always() && needs.classify.outputs.route != 'belt' && vars.LOOP_ARMED == 'true'" &&
-  tr -d '\r' <"$ROUTER_YML" | grep -qF "steps.route.outcome == 'skipped' && 'not-armed'"; then
+  tr -d '\r' <"$ROUTER_YML" | grep_q -F "if: github.event_name != 'schedule' || vars.LOOP_ARMED == 'true'" &&
+  tr -d '\r' <"$ROUTER_YML" | grep_q -F "if: always() && needs.classify.outputs.route != 'belt' && vars.LOOP_ARMED == 'true'" &&
+  tr -d '\r' <"$ROUTER_YML" | grep_q -F "steps.route.outcome == 'skipped' && 'not-armed'"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -1855,8 +1861,8 @@ fi
 EVIDENCE_YML="${GITHUB_DIR}/workflows/evidence.yml"
 if [ ! -f "$EVIDENCE_YML" ] || {
   capture_job="$(tr -d '\r' <"$EVIDENCE_YML" | sed -n '/^  capture:/,/^  publish:/p')"
-  printf '%s\n' "$capture_job" | grep -qF "uses: ./.github/actions/capture-evidence" &&
-    ! printf '%s\n' "$capture_job" | grep -qF 'secrets.'
+  printf '%s\n' "$capture_job" | grep_q -F "uses: ./.github/actions/capture-evidence" &&
+    ! printf '%s\n' "$capture_job" | grep_q -F 'secrets.'
 }; then
   PASS=$((PASS + 1))
 else
@@ -1870,7 +1876,7 @@ if grep -qF 'route="release-tag"' "${HERE}/../../router/classify-route/classify-
   assert "a merged version pull request routes to release-tag (009 FR-024)" release-tag \
     "$(route_field route EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_HEAD_REF=release-version/v1.2.0 EVENT_PR_NUMBER=7 PR_BASE_REF=main)"
   assert "a merged pull request from another branch is not a release (009 FR-024)" no \
-    "$(route_field route EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_HEAD_REF=feature/x EVENT_PR_NUMBER=7 PR_BASE_REF=main | grep -qx release-tag && echo yes || echo no)"
+    "$(route_field route EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_HEAD_REF=feature/x EVENT_PR_NUMBER=7 PR_BASE_REF=main | grep_q -x release-tag && echo yes || echo no)"
   assert "the router has the release-tag job (009 FR-024)" yes "$(grep -q '^  release-tag:$' "$ROUTER_YML" && echo yes || echo no)"
 else
   PASS=$((PASS + 1))
