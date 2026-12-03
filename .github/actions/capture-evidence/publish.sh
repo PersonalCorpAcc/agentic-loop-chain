@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/capture-evidence/publish.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/capture-evidence/publish.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Publishes a pull request's evidence (feature 009 FR-027): the screenshots go to
 # <EVIDENCE_PATH>/<pr>/ on the evidence branch, replacing an earlier capture of the same pull

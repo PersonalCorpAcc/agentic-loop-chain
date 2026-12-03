@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -194,11 +194,6 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      # GITHUB_TOKEN on purpose. A label applied by the app raises a labeled event, and the
-      # classifier routes bot-working straight back into this same worker: the second run
-      # queues behind this one and then executes, doing the work twice. Nothing needs to see
-      # this label event, because the worker is already running. the router's authorize-work job still
-      # uses the app token, which is the event that starts a human-labelled issue.
       # Read before the agent starts, and compared after it finishes (FR-061). A head that
       # has this commit as an ancestor was recreated at the base by the framework and the
       # agent's files replayed over it, which reverts everything the base had; the agent
@@ -228,24 +223,25 @@ jobs:
           sha="$(gh api "repos/${REPO}/commits/${BRANCH_POINT}" --jq '.sha' 2>/dev/null || true)"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "Branch point ${BRANCH_POINT} is at ${sha:-<unknown>} before this run's agent starts."
-      - name: Mark the selected issue as in progress
-        uses: ./.github/actions/forge/add-issue-labels
-        with:
-          token: ${{ github.token }}
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.WORKING_LABEL }}
-      - name: Clear the human-needed flag
-        uses: ./.github/actions/forge/remove-issue-labels
+      # One step claims the issue (deep review R5): the working label with the workflow's token, so
+      # its labeled event does not start this worker a second time, and the human-needed flag off.
+      - name: Reserve the issue
+        uses: ./.github/actions/forge/reserve-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.REVIEW_LABEL }}
+          working-label: ${{ env.WORKING_LABEL }}
+          review-label: ${{ env.REVIEW_LABEL }}
+  # Staged (007 T215, FR-130): gh-aw only previews the agent's pull request, and this job writes
+  # it with the App, as apply-review's and the gate's conclude jobs do. A staged safe_outputs
+  # writes nothing, so a red one -- gh-aw refusing a preview -- does not stop the job that does
+  # the writing; a skipped or cancelled one still does (evals #58, 01/12/2026).
   conclude:
     needs: [activation, agent, safe_outputs, reserve]
     if: >
       always() &&
       needs.agent.result == 'success' &&
-      needs.safe_outputs.result == 'success'
+      (needs.safe_outputs.result == 'success' || needs.safe_outputs.result == 'failure')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -255,9 +251,11 @@ jobs:
       # repeat it in its structured output.
       actions: read
     steps:
-      - name: Checkout workflow actions
+      # The whole history: the agent's change is replayed onto the branch point as it is now.
+      - name: Checkout the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Create bot token
         id: app-token
@@ -278,20 +276,55 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.WORKING_LABEL }}
+      # The kit ends its report with one machine-readable line, and the agent repeats it at the
+      # start of `report_incomplete`'s reason. That item is in the agent artefact, read here the
+      # way refine's validate_output reads its own; the archived log is only the fallback, for an
+      # agent that did not repeat it (feature 007 WF-12). The same artefact carries the change
+      # the publish step below writes. A missing artefact is not swallowed: the reader names the
+      # source it read, and an unreadable outcome is still declined.
+      - name: Download the agent's structured output
+        id: agent-output
+        continue-on-error: true
+        uses: ./.github/actions/safe-outputs/download-agent-output
+        with:
+          artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
+      - name: Refuse a branch this loop may not write
+        if: steps.agent-output.outputs.output-file != ''
+        uses: ./.github/actions/lib/guard-branch-write
+        with:
+          branch: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/${{ env.WORK_BRANCH }}"
+      # The one write path for the agent's change: pushed under this run's own branch name with
+      # the App, fast-forward or replayed three-way onto the branch point as it is now, and
+      # proposed against the base; a real conflict goes to a person and nothing is pushed
+      # (007 T215, feature 009 FR-017).
+      - name: Publish the agent's change
+        id: publish
+        if: steps.agent-output.outputs.output-file != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTPUT_FILE: ${{ steps.agent-output.outputs.output-file }}
+          PATCH_DIR: agent-artifact
+          BRANCH: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/${{ env.WORK_BRANCH }}"
+          PUSHED_PREFIX: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/"
+          TITLE_PREFIX: "[bot] "
+        run: bash ./.github/actions/implement/recover-stale-patch/recover-stale-patch.sh
       # Before anything is linked or stamped: a pull request that closes its issue by
       # keyword, carries a name nothing recognises, or was recreated at its base is not the
       # pull request this loop asked for, and linking it would make the wrong thing
       # authoritative (FR-061).
       - name: Check the created pull request
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         uses: ./.github/actions/outcome/validate-created-pull-request
         with:
           token: ${{ steps.app-token.outputs.token }}
-          pr-number: ${{ needs.safe_outputs.outputs.created_pr_number }}
+          pr-number: ${{ steps.publish.outputs.pr }}
           base-tip: ${{ needs.reserve.outputs.base_tip }}
           branch-point-tip: ${{ needs.reserve.outputs.branch_point_tip }}
       - name: Hand the issue to a human when the pull request is wrong
-        if: failure() && needs.safe_outputs.outputs.created_pr_number != ''
+        if: failure() && (steps.publish.outputs.pr != '' || steps.publish.outcome == 'failure')
         uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -304,17 +337,17 @@ jobs:
       # Asked of the agent in the prompt; checked here, deterministically, so a reviewer and the
       # gate never take silence for a passing check. The workflow token raises no event.
       - name: Check the pull request says what was tested
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr }}
         run: bash ./.github/actions/implement/check-pr-verification/check-pr-verification.sh
       - name: Verify PR closes the source issue
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         uses: ./.github/actions/tracking/link-pr-to-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
-          pr-number: ${{ needs.safe_outputs.outputs.created_pr_number }}
+          pr-number: ${{ steps.publish.outputs.pr }}
           issue-number: ${{ inputs.issue-number }}
       # GitHub only stores the PR-to-issue direction (Closes #N); the reverse lookup is a
       # body-text search. The link this loop relies on is written the other way, as a
@@ -325,36 +358,36 @@ jobs:
       # transition is decided by it.
       - name: Read the branch the pull request was opened from
         id: change-branch
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
+          PR_NUMBER: ${{ steps.publish.outputs.pr }}
         run: |
           set -euo pipefail
           branch=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName --jq '.headRefName')
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
       - name: Record the pull request and branch on the issue
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         uses: ./.github/actions/tracking/record-change-linkage
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           marker-key: implement-pr
           body: |
-            Implementation opened as #${{ needs.safe_outputs.outputs.created_pr_number }} on branch `${{ steps.change-branch.outputs.branch }}`.
+            Implementation opened as #${{ steps.publish.outputs.pr }} on branch `${{ steps.change-branch.outputs.branch }}`.
 
-            <!-- implement-pr: ${{ needs.safe_outputs.outputs.created_pr_number }} -->
+            <!-- implement-pr: ${{ steps.publish.outputs.pr }} -->
             <!-- implement-branch: ${{ steps.change-branch.outputs.branch }} -->
       - name: Mark issue as having a pull request pending
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         uses: ./.github/actions/forge/add-issue-labels
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
           labels: ${{ env.PR_PENDING_LABEL }}
       - name: Reconcile the new bot pull request
-        if: needs.safe_outputs.outputs.created_pr_number != ''
+        if: steps.publish.outputs.pr != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
@@ -369,21 +402,9 @@ jobs:
           sleep 60
           gh workflow run work-router.yml --repo "$REPO" --ref "$REF" \
             -f operation=belt
-      # The kit ends its report with one machine-readable line, and the agent repeats it at the
-      # start of `report_incomplete`'s reason. That item is in the agent artefact, read here the
-      # way refine's validate_output reads its own; the archived log is only the fallback, for an
-      # agent that did not repeat it (feature 007 WF-12). A missing artefact is not swallowed:
-      # the script names the source it read, and an unreadable outcome is still declined.
-      - name: Download the agent's structured output
-        id: agent-output
-        if: needs.safe_outputs.outputs.created_pr_number == ''
-        continue-on-error: true
-        uses: ./.github/actions/safe-outputs/download-agent-output
-        with:
-          artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
       - name: Read the pipeline's outcome line
         id: pipeline
-        if: needs.safe_outputs.outputs.created_pr_number == ''
+        if: steps.publish.outputs.result == 'none' || steps.publish.outcome == 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -444,11 +465,11 @@ jobs:
         if: always()
         uses: ./.github/actions/outcome/record-outcome
         with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.safe_outputs.outputs.created_pr_number != '' && 'acted' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || steps.pipeline.outputs.environment == 'true' && 'egress-blocked' || 'no-eligible-change' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.publish.outputs.pr != '' && 'acted' || steps.publish.outcome == 'failure' && 'failed' || steps.publish.outputs.result == 'conflict' && 'handed-to-human' || steps.pipeline.outputs.declined == 'true' && 'handed-to-human' || 'no-action' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.publish.outputs.pr != '' && 'acted' || steps.publish.outcome == 'failure' && 'invalid-input' || steps.publish.outputs.result == 'conflict' && 'conflict-handed-off' || steps.publish.outputs.result == 'pushed' && 'already-present' || steps.pipeline.outputs.declined == 'true' && 'pipeline-declined' || steps.pipeline.outputs.environment == 'true' && 'egress-blocked' || 'no-eligible-change' }}
           route: implement
           subject: ${{ format('#{0}', inputs.issue-number) }}
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.safe_outputs.outputs.created_pr_number != '' && format('Opened pull request #{0} for this issue.', needs.safe_outputs.outputs.created_pr_number) || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.publish.outputs.pr != '' && format('Opened pull request #{0} for this issue.', steps.publish.outputs.pr) || steps.publish.outcome == 'failure' && 'The agent asked for a pull request and its change could not be published; the step''s error says why, and the issue carries the review label.' || steps.publish.outputs.result == 'conflict' && 'The change conflicts with what landed on the branch point while it ran; nothing was pushed and the issue is a person''s.' || steps.publish.outputs.result == 'pushed' && 'This run''s branch was pushed already; the open-pushed-change sweep opens its pull request.' || steps.pipeline.outputs.declined == 'true' && format('The pipeline stopped: {0} in phase {1}, reason {2}. No pull request was requested.', steps.pipeline.outputs.outcome, steps.pipeline.outputs.phase, steps.pipeline.outputs.reason) || 'The run produced no pull request for this issue.' }}"
       # A run ending is an event GitHub always delivers; its schedules it does not (FR-116). So
       # each terminal job starts the belt -- queued work, cleared blockers, retries --
       # instead of leaving that to a cron that may not fire for hours.
@@ -577,85 +598,16 @@ jobs:
           route: implement
           subject: "#${{ inputs.issue-number }}"
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || 'The run''s activation failed before the agent started; the issue keeps its label and is tried again once the retry window passes.' }}"
-  # The agent finished, and its change could not be published: the branch point moved while it
-  # ran and the framework's patch no longer applied, so no pull request was opened and the work
-  # went with the run. Applied three-way onto the branch point as it is now, pushed under this
-  # run's own branch name with the App, and proposed; a real conflict goes to a person and
-  # nothing is pushed (feature 009 FR-017).
-  recover_patch:
-    needs: [activation, agent, safe_outputs]
-    if: >
-      always() &&
-      needs.agent.result == 'success' &&
-      needs.safe_outputs.result == 'failure' &&
-      needs.safe_outputs.outputs.created_pr_number == ''
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      issues: write
-      actions: read
-    outputs:
-      result: ${{ steps.recover.outputs.result }}
-    steps:
-      - name: Checkout the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Create bot token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
-          permission-actions: write
-          permission-workflows: write
-      - name: Download the agent artefact
-        continue-on-error: true
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: ${{ needs.activation.outputs.artifact_prefix }}agent
-          path: agent-artifact
-      - name: Refuse a branch this loop may not write
-        uses: ./.github/actions/lib/guard-branch-write
-        with:
-          branch: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
-      - name: Apply the change onto the branch point as it is now
-        id: recover
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ inputs.issue-number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PATCH_DIR: agent-artifact
-          BRANCH: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/recovered"
-          PUSHED_PREFIX: "agent/${{ inputs.issue-number }}-${{ github.run_id }}/"
-        run: bash ./.github/actions/implement/recover-stale-patch/recover-stale-patch.sh
-      - name: Record the outcome
-        if: always() && (steps.app-token.outcome == 'failure' || steps.recover.outputs.result != '' && steps.recover.outputs.result != 'none')
-        uses: ./.github/actions/outcome/record-outcome
-        with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'handed-to-human' || 'no-action' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.recover.outputs.result == 'opened' && 'acted' || steps.recover.outputs.result == 'conflict' && 'conflict-handed-off' || 'already-present' }}
-          route: implement
-          subject: "#${{ inputs.issue-number }}"
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token was refused, so the change could not be recovered.' || steps.recover.outputs.result == 'opened' && format('The change could not be published by the run, so the loop applied it onto the branch point and opened #{0}.', steps.recover.outputs.pr) || steps.recover.outputs.result == 'conflict' && 'The change conflicts with what landed on the branch point while it ran; nothing was pushed and the issue is a person''s.' || 'The run pushed its branch after all; the open-pushed-change sweep opens its pull request.' }}"
+  # The agent did not finish, or safe_outputs was skipped or cancelled. A red safe_outputs is
+  # conclude's: staged, it previews and writes nothing (007 T215).
   incomplete:
-    needs: [activation, agent, safe_outputs, eligibility, recover_patch]
+    needs: [activation, agent, safe_outputs, eligibility]
     if: >
       always() &&
       needs.eligibility.outputs.eligible == 'true' &&
-      needs.recover_patch.outputs.result != 'opened' &&
-      needs.recover_patch.outputs.result != 'conflict' &&
-      needs.recover_patch.outputs.result != 'pushed' &&
       (
         needs.agent.result != 'success' ||
-        needs.safe_outputs.result != 'success'
+        (needs.safe_outputs.result != 'success' && needs.safe_outputs.result != 'failure')
       )
     runs-on: ubuntu-24.04
     permissions:
@@ -896,6 +848,11 @@ pre-agent-steps:
 # Each run's OpenTelemetry GenAI spans -- duration, tokens, model, outcome; never prompt or
 # response content -- go to the profile's OTLP endpoint (feature 007 X14, FR-074).
 safe-outputs:
+  # Staged, as apply-review and the merge gate are (007 T215, FR-130): conclude publishes the
+  # change and opens the pull request with the App token. Unstaged, gh-aw pushed the branch with
+  # the workflow token, whose CI waits for an approval no event asks the router for (incident
+  # I-49), and a branch point that moved under the run failed the push and lost the work.
+  staged: true
   # A failed run is already visible as a red run. An issue per failure buries the
   # real backlog under noise that nobody closes.
   report-failure-as-issue: false
@@ -1145,9 +1102,6 @@ timeout-minutes: 90
 
 9. Ignore the `## Diagram` section below. It is documentation for humans and contains no
    instructions for you.
-
-## Diagram` section below. It is documentation for humans and contains no
-    instructions for you.
 
 ## Diagram
 

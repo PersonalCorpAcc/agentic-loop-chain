@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -316,19 +316,16 @@ jobs:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
 
+      # The App's token for the working label on purpose: this labeled event is the one that
+      # starts the worker. The job's `if:` already refuses an issue a person is reviewing.
       - name: Bot adds the working label
         if: steps.check.outputs.authorized == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          LABEL: ${{ github.event.label.name }}
-        run: |
-          set -euo pipefail
-          
-          echo "Adding the bot-working label to issue #$ISSUE_NUMBER (triggered by $LABEL)"
-          gh issue edit "$ISSUE_NUMBER" --add-label "bot-working"
-          
-          echo "::notice::the bot-working label added - bot will now own the $LABEL workflow"
+        uses: ./.github/actions/forge/reserve-issue
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          working-token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ github.event.issue.number }}
+          working-label: "bot-working"
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/outcome/record-outcome
@@ -439,8 +436,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Scheduled runs are inert until `software-factory doctor --forge --arm` passes and sets the
+      # repository variable LOOP_ARMED (001 T193, decision D17): a repository whose App, secrets
+      # or settings are not there yet spent its schedules failing at the App token, 147 runs on
+      # one served repository (16/09/2026). Events -- labels, comments, pull requests, dispatches -- are never
+      # held, so a person or the heartbeat can still start any route by hand.
       - name: Classify event into a single route
         id: route
+        if: github.event_name != 'schedule' || vars.LOOP_ARMED == 'true'
         uses: ./.github/actions/router/classify-route
         with:
           token: ${{ github.token }}
@@ -460,11 +463,11 @@ jobs:
         if: always()
         uses: ./.github/actions/outcome/record-outcome
         with:
-          outcome: ${{ steps.route.outputs.route == 'none' && 'no-action' || 'acted' }}
-          reason: ${{ steps.route.outputs.route == 'none' && 'no-route' || 'dispatched' }}
-          route: ${{ steps.route.outputs.route }}
+          outcome: ${{ steps.route.outcome == 'skipped' && 'no-action' || steps.route.outputs.route == 'none' && 'no-action' || 'acted' }}
+          reason: ${{ steps.route.outcome == 'skipped' && 'not-armed' || steps.route.outputs.route == 'none' && 'no-route' || 'dispatched' }}
+          route: ${{ steps.route.outputs.route || 'none' }}
           subject: ${{ steps.route.outputs.issue-number && format('#{0}', steps.route.outputs.issue-number) || steps.route.outputs.pr-number && format('#{0}', steps.route.outputs.pr-number) || '-' }}
-          detail: "${{ steps.route.outputs.route == 'none' && format('No route for this {0} event.', github.event_name) || format('Routed this {0} event to {1}.', github.event_name, steps.route.outputs.route) }}"
+          detail: "${{ steps.route.outcome == 'skipped' && 'Scheduled runs are inert until software-factory doctor --forge --arm passes and sets the LOOP_ARMED repository variable to true; nothing ran.' || steps.route.outputs.route == 'none' && format('No route for this {0} event.', github.event_name) || format('Routed this {0} event to {1}.', github.event_name, steps.route.outputs.route) }}"
 
   call-refine:
     needs: [classify, authorize]
@@ -1123,11 +1126,15 @@ jobs:
           # pull requests this merge can have invalidated (FR-037).
           MERGED_BASE: ${{ github.event.pull_request.base.ref }}
           CI_WORKFLOW_NAME: "CI"
-          MERGE_GATE_ATTEMPTS: "6"
+          MERGE_GATE_ATTEMPTS: "3"
           # The auto-merge policy as installed, so a clean assessment left to a person is looked at
           # again once its base merges unattended (FR-109).
           AUTO_MERGE_MODE: "off"
           AUTO_MERGE_TARGETS: ""
+          # How a red pull request whose base moved after its CI run takes the new base: the forge
+          # updates the branch under merge or squash, a person under rebase (001 T243).
+          MERGE_METHOD: "rebase"
+          REVIEW_LABEL: "review"
         # The sweep is a script, so a test can run it under a stubbed gh (FR-174).
         run: bash ./.github/actions/gate/detect-pr-conflicts/detect-pr-conflicts.sh
       # A sweep's no-action case is per pull request, not per run: the step above says what
@@ -1202,9 +1209,11 @@ jobs:
   # Every router run is a chance to start the belt, whose schedule GitHub delivered
   # about three times a day; this starts one when none has for half an hour (FR-138). No model,
   # no checkout of anything but its own script, and a failure here never fails the router run.
+  # Held, like the schedules, until doctor arms the repository (001 T193): the nudge is the
+  # belt's clock as much as its schedule is.
   nudge-belt:
     needs: classify
-    if: always() && needs.classify.outputs.route != 'belt'
+    if: always() && needs.classify.outputs.route != 'belt' && vars.LOOP_ARMED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
@@ -1300,7 +1309,7 @@ jobs:
           # executes the default-branch copy, so a dispatch at `cutFrom` would run whatever
           # router that branch happens to hold. Under a chain that is a stale one (FR-025).
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          MERGE_GATE_ATTEMPTS: "6"
+          MERGE_GATE_ATTEMPTS: "3"
           # The auto-merge policy as installed, so a clean assessment left to a person is looked at
           # again once its base merges unattended (FR-109).
           AUTO_MERGE_MODE: "off"
@@ -1385,6 +1394,7 @@ jobs:
           BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
             CI_RERUNS="2" CI_RERUN_WHOLE_AFTER_HOURS="6" \
             RED_BASE_WAIT_HOURS="2" REVIEW_LABEL="review" \
+            MERGE_METHOD="rebase" \
             bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh ||
             echo "::warning::The pull request sweep did not reach the end of the list; the next sweep will try again."
       - name: Rewrite the loop digest when it is a day old
@@ -1514,7 +1524,7 @@ jobs:
           # Not "opened N pull requests": under `release-branch` this route cuts a branch and
           # opens nothing, and it reported opening one anyway. The count is of things moved,
           # and the step log is where the reader finds out what kind (FR-055, FR-058).
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.promote.outcome == 'failure' && 'The promotion route stopped on an error; the step log says which change it was working on.' || steps.promote.outputs.promoted == '0' && 'Nothing was ready to promote; the step log says what was considered and why each one waited.' || format('The promotion route moved {0} thing(s); the step log says which.', steps.promote.outputs.promoted) }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.promote.outcome == 'failure' && 'The promotion route stopped on an error; the step log says which change it was working on.' || steps.promote.outputs.reason == 'stage-red' && 'A stage it would promote from is red: its required check failed at the stage''s tip, so nothing leaves that stage until CI is green there again.' || steps.promote.outputs.promoted == '0' && 'Nothing was ready to promote; the step log says what was considered and why each one waited.' || format('The promotion route moved {0} thing(s); the step log says which.', steps.promote.outputs.promoted) }}"
 
   # The other direction of the chain, and named `sync-stages` for the same reason `promote`
   # is not `call-sync-stages`: no model runs here at all. Which content an earlier stage is
