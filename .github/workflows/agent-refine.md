@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-refine.md. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-refine.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   PLAN_EXPLORE_SKILL: plan-explore
@@ -7,7 +7,7 @@ env:
   PLAN_STORY_COMMAND: plan-story
   REFINE_LABEL: refine
   # How long a run whose setup failed waits before the sweep tries it again (009 FR-011).
-  CONFIG_RETRY_HOURS: "24"
+  CONFIG_RETRY_HOURS: "1"
   REFINED_LABEL: refined
   WORKING_LABEL: bot-working
   IMPLEMENT_LABEL: implement

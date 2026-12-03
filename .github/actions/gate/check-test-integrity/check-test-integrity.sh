@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/check-test-integrity/check-test-integrity.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/check-test-integrity/check-test-integrity.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Report, one line each, the ways a change weakens the repository's tests: a test file deleted,
 # a test file renamed out of the test pattern, or a skip marker added to a test file.
 #
