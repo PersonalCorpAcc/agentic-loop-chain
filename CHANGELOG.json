@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "timestamp": "2026-12-03T21:40:44Z",
+      "issue": 450,
+      "title": "[eval] Promote from a red first stage (promote-held-red-stage, run 1)",
+      "summary": "Add a note to promote from a red stage",
+      "commit": "570ba6d"
+    },
+    {
       "timestamp": "2026-12-03T16:36:25Z",
       "issue": 445,
       "title": "[eval] Note a change that travels the chain (promote-carries-change, run 1)",
@@ -132,13 +139,6 @@
       "title": "[canary] Daily cycle, run 44894404895",
       "summary": "Add canary file for run 44894404895",
       "commit": "e20da39"
-    },
-    {
-      "timestamp": "2026-11-21T11:36:00Z",
-      "issue": 54,
-      "title": "[canary] Daily cycle, run 44889455990",
-      "summary": "Add canary run file for 44889455990",
-      "commit": "54ea020"
     }
   ]
 }
