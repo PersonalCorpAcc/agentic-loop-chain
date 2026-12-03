@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/loop-rules/loop-rules.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/loop-rules/loop-rules.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The rules every sweep shares, defined once (feature 007 FR-159, FR-160). Sourced, never run.
 # Before 30/11/2026 each sweep carried its own copy and they drifted: the reservation sweep counted
