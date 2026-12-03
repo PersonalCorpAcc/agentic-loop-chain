@@ -110,7 +110,7 @@ else
   if [ -n "${MIGRATION_FILES:-}" ]; then
     while IFS= read -r candidate; do
       [ -n "$candidate" ] || continue
-      if [ -n "${MIGRATION_EXCLUDE:-}" ] && printf '%s\n' "$candidate" | grep -qE -- "$MIGRATION_EXCLUDE"; then continue; fi
+      if [ -n "${MIGRATION_EXCLUDE:-}" ] && printf '%s\n' "$candidate" | grep -cE -- "$MIGRATION_EXCLUDE" >/dev/null; then continue; fi
       if jq -r --arg f "$candidate" '.[] | select(.filename == $f) | .patch' <<<"$counted_json" |
         bash "$here/migration-is-additive.sh" >/dev/null; then
         additive="${additive}${additive:+$'\n'}${candidate}"

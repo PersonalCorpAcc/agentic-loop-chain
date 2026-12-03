@@ -40,7 +40,7 @@ esac
 
 # The status is not the answer: a refusal is a 400 like several other things, and the
 # provider's own words are what the implement worker stops on too.
-if printf '%s' "$answer" | grep -qiE "${REFUSAL_SIGNATURE}"; then
+if printf '%s' "$answer" | grep -ciE "${REFUSAL_SIGNATURE}" >/dev/null; then
   echo "::error::The account behind this repository's model credential will not pay: the provider answered with its refusal. Nothing else here is wrong, and no agent can run until it is topped up."
   exit 1
 fi

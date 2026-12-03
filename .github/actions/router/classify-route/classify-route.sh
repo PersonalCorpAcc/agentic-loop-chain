@@ -90,7 +90,7 @@ is_stage_branch() {
   # one is a transition, and the release pattern is how they are recognised (FR-055). The
   # constant is absent entirely for a strategy that cuts none -- the optional token removes
   # its own line -- so it is read defensively rather than assumed.
-  if [ -n "${RELEASE_PATTERN:-}" ] && printf '%s' "$candidate" | grep -qE "${RELEASE_PATTERN}"; then
+  if [ -n "${RELEASE_PATTERN:-}" ] && printf '%s' "$candidate" | grep -cE "${RELEASE_PATTERN}" >/dev/null; then
     return 0
   fi
   return 1
@@ -155,7 +155,7 @@ classify_route() {
             # A maintainer can explicitly re-run triage by adding this label. The
             # triage worker adds it after claiming the issue, so bot label events
             # and an existing claim must not start a second worker.
-            if [ "${ACTOR:-}" != "" ] && echo "${ACTOR:-}" | grep -q '\[bot\]$'; then
+            if [ "${ACTOR:-}" != "" ] && echo "${ACTOR:-}" | grep -c '\[bot\]$' >/dev/null; then
               error="bot-added triage label does not re-trigger triage"
             elif has_label bot-working; then
               error="issue already has bot-working label; triage already in progress"
@@ -168,7 +168,7 @@ classify_route() {
           refine | implement)
             # If the actor is a bot (e.g. refine→implement transition), route directly.
             # If the actor is a human, the router's authorize-work job will add bot-working which triggers the workflow.
-            if [ "${ACTOR:-}" != "" ] && echo "${ACTOR:-}" | grep -q '\[bot\]$'; then
+            if [ "${ACTOR:-}" != "" ] && echo "${ACTOR:-}" | grep -c '\[bot\]$' >/dev/null; then
               route="${LABEL:-}"
               issue_number="${EVENT_ISSUE_NUMBER:-}"
               if [ "${LABEL:-}" = "refine" ]; then
@@ -365,7 +365,7 @@ classify_route() {
           route="${OPERATION}"
           trigger_kind="${INPUT_TRIGGER_KIND:-manual}"
           ;;
-        audit-close | cleanup-artifacts | belt | validate)
+        audit-close | cleanup-artifacts | belt | validate | doctor)
           route="${OPERATION}"
           ;;
         promote)
