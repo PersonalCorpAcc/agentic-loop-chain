@@ -3,10 +3,16 @@
 // to be a real one-line edit on a real file, promoted through three branches.
 const UNITS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
+// A year's worth of weeks, so anything longer is refused the same way an unreadable value is:
+// a single mistyped unit should not turn into an years-long wait.
+const MAX_MILLISECONDS = 52 * UNITS.w;
+
 export function parse(value) {
   const match = /^([1-9]\d*)([smhdw])$/.exec(String(value ?? "").trim());
   if (match === null) return null;
-  return Number(match[1]) * UNITS[match[2]];
+  const milliseconds = Number(match[1]) * UNITS[match[2]];
+  if (milliseconds > MAX_MILLISECONDS) return null;
+  return milliseconds;
 }
 
 // The largest unit that divides the value exactly, so `format(parse(x))` gives back `x` for
