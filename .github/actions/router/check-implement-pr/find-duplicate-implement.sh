@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/check-implement-pr/find-duplicate-implement.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/router/check-implement-pr/find-duplicate-implement.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Is an implement for this issue already under way, so this router run should not start
 # another? Writes `has-open-pr=true|false` to GITHUB_OUTPUT.
