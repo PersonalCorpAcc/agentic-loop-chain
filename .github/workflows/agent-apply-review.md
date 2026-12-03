@@ -214,6 +214,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           fetch-depth: 0
       - name: Apply agent output
+        id: apply
         uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
@@ -251,6 +252,25 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
           labels: ${{ env.WORKING_LABEL }}
+      # An apply that fails (its push refused: the branch moved under the run) skipped every
+      # release above, and `incomplete` does not run for a valid output, so the issue kept
+      # bot-working with no run behind it. The belt's sweep keeps a reservation while its pull
+      # request is open, and reads open issues only, so nothing cleared it: evals #60 and #64,
+      # both closed by then, carried it for two days (01/12/2026). Hand the issue back instead.
+      - name: Flag a change that could not be applied
+        if: always() && steps.apply.outcome == 'failure'
+        uses: ./.github/actions/forge/add-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.issue }}
+          labels: ${{ env.REVIEW_LABEL }}
+      - name: Release the issue when the change could not be applied
+        if: always() && steps.apply.outcome == 'failure'
+        uses: ./.github/actions/forge/remove-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.issue }}
+          labels: ${{ env.WORKING_LABEL }}
       # The checkout above takes the App token, so a refused token skipped it and left this job
       # without the outcome action that says so (T194).
       - name: Check out the outcome action when the token was refused
@@ -263,11 +283,11 @@ jobs:
         if: always()
         uses: ./.github/actions/outcome/record-outcome
         with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'handed-to-human' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'review-requested' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.apply.outcome == 'failure' && 'handed-to-human' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'handed-to-human' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.apply.outcome == 'failure' && 'review-requested' || needs.validate_output.outputs.outcome == 'implemented' && 'acted' || 'review-requested' }}
           route: apply-review
           subject: ${{ needs.subject.outputs.pr && format('#{0}', needs.subject.outputs.pr) || '-' }}
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || needs.validate_output.outputs.outcome == 'implemented' && 'The review feedback was applied to the pull request branch.' || 'The feedback was not applied; the issue carries the review label and the reason.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.apply.outcome == 'failure' && 'The change could not be applied to the pull request branch (the apply step says why); the issue carries the review label.' || needs.validate_output.outputs.outcome == 'implemented' && 'The review feedback was applied to the pull request branch.' || 'The feedback was not applied; the issue carries the review label and the reason.' }}"
   incomplete:
     needs: [activation, subject, agent, safe_outputs, validate_output]
     if: >

@@ -745,6 +745,7 @@ jobs:
           pr-number: ${{ needs.subject.outputs.pr }}
           issue-number: ${{ needs.subject.outputs.issue }}
       - name: Apply agent output
+        id: apply
         uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
@@ -882,6 +883,7 @@ jobs:
           DEFERRABLE: ${{ steps.preconditions.outputs.deferrable }}
           ARMED: ${{ steps.arm.outputs.armed }}
           MERGE_OUTCOME: ${{ steps.merge.outcome }}
+          APPLY_OUTCOME: ${{ steps.apply.outcome }}
         run: bash ./.github/actions/gate/merge-gate/decide-gate-actions.sh
       # The verdict is already on the pull request, so a merge that fails here (the head moved,
       # the base moved, the forge said no) left a `merge` verdict newer than CI that no sweep
@@ -960,6 +962,30 @@ jobs:
         run: |
           set -euo pipefail
           gh pr comment "$PR" --repo "$REPO" --body "The merge gate found nothing to stop this pull request. It has not been merged: this repository does not merge into \`${BASE}\` unattended, so a person merges it. Nothing about the issue has changed -- it is still reserved and still pending."
+      # A verdict that could not be applied skipped every step above that releases or flags the
+      # issue, and nothing else clears a reservation whose pull request is open (evals #60 and
+      # #64 kept apply-review's). always(): the failed apply has already failed the job.
+      - name: Flag a verdict that could not be applied
+        if: always() && steps.settle.outputs.flag_unapplied == 'true'
+        uses: ./.github/actions/forge/add-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.issue }}
+          labels: ${{ env.REVIEW_LABEL }}
+      - name: Release the issue when the verdict could not be applied
+        if: always() && steps.settle.outputs.release_unapplied == 'true'
+        uses: ./.github/actions/forge/remove-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.issue }}
+          labels: ${{ env.WORKING_LABEL }}
+      - name: Flag a promotion whose verdict could not be applied
+        if: always() && steps.settle.outputs.flag_unapplied_pr == 'true'
+        uses: ./.github/actions/forge/add-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ needs.subject.outputs.pr }}
+          labels: ${{ env.REVIEW_LABEL }}
       # No label clearing here at all. Every post-merge transition belongs to the stage-merge
       # route, which sees the bot's own App-token merge as the same `closed` event a person's
       # merge raises: a transition with two owners is a transition that happens twice or not

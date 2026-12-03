@@ -25,6 +25,7 @@
 #   DEFERRABLE       `true` when a rule is holding it and auto-merge can wait for the rule
 #   ARMED            `true` when auto-merge was armed
 #   MERGE_OUTCOME    the outcome of the merge step
+#   APPLY_OUTCOME    the outcome of the step that applies the agent's output
 # Outputs: one `<action>=true|false` per action below, and record_outcome, record_reason and
 # record_detail for the run's outcome line.
 
@@ -38,6 +39,7 @@ decide_gate_actions() {
   local outcome="${OUTCOME:-}" auto="${AUTO_MERGE:-}" promotion="${PROMOTION:-}" mode="${GATE_MODE:-}"
   local method="${MERGE_METHOD:-}" request="${REQUEST_OUTCOME:-}" mergeable="${MERGEABLE:-}"
   local deferrable="${DEFERRABLE:-}" armed="${ARMED:-}" merged="${MERGE_OUTCOME:-}"
+  local applied="${APPLY_OUTCOME:-}"
 
   # The verdict is `merge` and this base merges without a person: everything on the way to a
   # merge asks this first (FR-035).
@@ -88,6 +90,16 @@ decide_gate_actions() {
   # five days with every later promotion behind it. The pull request itself carries the label.
   flag_promotion_review=false
   [ "$promotion" = true ] && [ "$outcome" = review ] && flag_promotion_review=true
+  # The verdict could not be applied (its push refused: the branch moved under the run), so
+  # every step after the apply was skipped, `incomplete` does not run for a valid output, and
+  # the belt keeps a reservation while its pull request is open: the issue stayed reserved
+  # with no run behind it, apply-review's shape (evals #60 and #64). It goes to a person by the
+  # labels a review verdict uses, on the pull request for a promotion (round 6, 03/12/2026).
+  flag_unapplied=false
+  [ "$issue" = true ] && [ "$applied" = failure ] && flag_unapplied=true
+  release_unapplied=$flag_unapplied
+  flag_unapplied_pr=false
+  [ "$promotion" = true ] && [ "$applied" = failure ] && flag_unapplied_pr=true
   # An approval, or a merge this base does not take unattended, moves nothing (FR-035).
   say_approved=false
   if [ "$outcome" = approve ] || { [ "$outcome" = merge ] && [ "$auto" != true ]; }; then
@@ -97,7 +109,9 @@ decide_gate_actions() {
   # The run's outcome line (FR-084), first match wins, in the order the old expression read.
   local refused_review=false
   [ "$outcome" = changes ] && [ "$request" = failure ] && refused_review=true
-  if [ "$refused_review" = true ]; then
+  if [ "$applied" = failure ]; then
+    record_outcome="handed-to-human"
+  elif [ "$refused_review" = true ]; then
     record_outcome="handed-to-human"
   elif [ "$unattended" = true ]; then
     record_outcome=acted
@@ -108,7 +122,10 @@ decide_gate_actions() {
   else
     record_outcome=acted
   fi
-  if [ "$refused_review" = true ]; then
+  if [ "$applied" = failure ]; then
+    record_reason="review-requested"
+    record_detail='The verdict could not be applied (the apply step says why), so nothing it asked for was done; a person has the change.'
+  elif [ "$refused_review" = true ]; then
     record_reason="review-requested"
     record_detail='The gate asked for changes and the forge refused its review, so a person has the change.'
   elif [ "$outcome" = changes ]; then
@@ -139,6 +156,7 @@ decide_gate_actions() {
 GATE_ACTIONS=(link_issue request_review release_for_apply_review hand_refused_review
   dismiss_gate_reviews refuse_closing_commits check_preconditions merge arm hand_failed_merge
   explain_refused flag_refused release_remediated flag_review release_review flag_promotion_review say_approved
+  flag_unapplied release_unapplied flag_unapplied_pr
   record_outcome record_reason record_detail)
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
