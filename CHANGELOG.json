@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "timestamp": "2026-12-03T16:36:25Z",
+      "issue": 445,
+      "title": "[eval] Note a change that travels the chain (promote-carries-change, run 1)",
+      "summary": "Add a note that travels the chain",
+      "commit": "3991df1"
+    },
+    {
       "timestamp": "2026-12-03T14:37:33Z",
       "issue": 441,
       "title": "[eval] Note a change that travels the chain (promote-carries-change, run 1)",
@@ -132,13 +139,6 @@
       "title": "[canary] Daily cycle, run 44889455990",
       "summary": "Add canary run file for 44889455990",
       "commit": "54ea020"
-    },
-    {
-      "timestamp": "2026-11-20T16:33:44Z",
-      "issue": 39,
-      "title": "[canary] Daily cycle, run 44769252085",
-      "summary": "Add canary file for run 44769252085",
-      "commit": "5ab2403"
     }
   ]
 }
