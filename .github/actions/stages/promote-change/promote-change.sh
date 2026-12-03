@@ -28,6 +28,9 @@ set -euo pipefail
 
 promoted=0
 reason="no-eligible-change"
+# The stages this run held because their own tip is red (012 T017). Kept apart from `reason`,
+# because a promotion of another pair later in the same run would otherwise replace it.
+red_stages=""
 
 note() { echo "$*"; }
 
@@ -35,9 +38,15 @@ note() { echo "$*"; }
 # below and the snapshot one of env-promotion -- and a second copy of these three lines is
 # how the two strategies would come to report their outcomes differently.
 report_and_exit() {
+  # A red stage outranks a promotion elsewhere in the chain. Live on 03/12/2026 (evals-env,
+  # run 47153256052) dev was red and held, test went on into main, and the outcome line said
+  # only `promoted`: the one stage that needed someone was the one the line hid. Every other
+  # skip still gives way to a promotion, as below.
+  [ -z "$red_stages" ] || [ "$reason" != promoted ] || reason="stage-red"
   {
     echo "promoted=${promoted}"
     echo "reason=${reason}"
+    echo "red-stages=${red_stages}"
   } >>"${GITHUB_OUTPUT:-/dev/stdout}"
   note "Promotions opened: ${promoted}."
   exit 0
@@ -46,8 +55,8 @@ report_and_exit() {
 # One run looks at every pair in the chain and every merged change on each, so it collects
 # several answers and reports one (FR-058).
 #
-# A promotion that happened outweighs anything skipped afterwards: the outcome line says
-# what the run did, and it did promote. Among the skips the ranking is how much each wants a
+# A promotion that happened outweighs anything skipped afterwards, but for a red stage
+# (report_and_exit): the outcome line says what the run did, and it did promote. Among the skips the ranking is how much each wants a
 # person, because letting the last one win hides the ones that do: a run that handed a
 # conflict over and then passed over a change already present would report the change
 # already present, and nobody would go and look at the conflict.
@@ -369,7 +378,8 @@ promotion_ci_failed() {
 stage_is_red() {
   local stage="$1" tip
   tip="$(git rev-parse --verify --quiet "refs/remotes/origin/${stage}" 2>/dev/null || true)"
-  [ "$(required_check_failed_at "$tip")" = true ]
+  [ "$(required_check_failed_at "$tip")" = true ] || return 1
+  red_stages="${red_stages:+${red_stages},}${stage}"
 }
 
 # The loop's own reinstall (operations/repositories/reinstall-repository.sh) is merged into every
