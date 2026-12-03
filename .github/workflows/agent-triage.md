@@ -167,6 +167,7 @@ jobs:
           permission-actions: write
           permission-workflows: write
       - name: Apply agent output
+        id: apply
         uses: ./.github/actions/safe-outputs/apply-agent-output
         with:
           artifact-name: ${{ needs.activation.outputs.artifact_prefix }}agent
@@ -226,15 +227,33 @@ jobs:
               state: 'closed',
               state_reason: 'not_planned',
             });
+      # An apply that fails skipped every step above that releases the issue, and `incomplete`
+      # does not run for a valid output. The belt's stale-reservation sweep reads open issues
+      # only and runs when GitHub delivers it, so the issue could keep bot-working with no run
+      # behind it: apply-review's shape (evals #60 and #64). Hand the issue back instead.
+      - name: Flag a triage that could not be applied
+        if: always() && steps.apply.outcome == 'failure'
+        uses: ./.github/actions/forge/add-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ inputs.issue-number }}
+          labels: ${{ env.REVIEW_LABEL }}
+      - name: Release the issue when the triage could not be applied
+        if: always() && steps.apply.outcome == 'failure'
+        uses: ./.github/actions/forge/remove-issue-labels
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ inputs.issue-number }}
+          labels: ${{ env.WORKING_LABEL }}
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/outcome/record-outcome
         with:
-          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || job.status == 'success' && 'acted' || 'failed' }}
-          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.apply.outcome == 'failure' && 'handed-to-human' || job.status == 'success' && 'acted' || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.apply.outcome == 'failure' && 'review-requested' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: triage
           subject: ${{ format('#{0}', inputs.issue-number) }}
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'The issue was triaged and its labels moved on.' || 'The triage conclusion did not finish; the step log says where it stopped.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.apply.outcome == 'failure' && 'The triage could not be applied (the apply step says why); the issue carries the review label for a person.' || job.status == 'success' && 'The issue was triaged and its labels moved on.' || 'The triage conclusion did not finish; the step log says where it stopped.' }}"
   incomplete:
     needs: [activation, agent, safe_outputs, validate_output, reserve]
     if: >
