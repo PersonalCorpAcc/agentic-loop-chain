@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Work the agent finished and the framework could not publish (feature 009 FR-017). gh-aw keeps
 # the agent's change as a format-patch (`aw-*.patch`) in the run's agent artefact and applies it

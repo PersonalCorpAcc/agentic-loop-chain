@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/gate-review/post-gate-review.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/gate-review/post-gate-review.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The merge gate's change request under `gate.mode: review` (feature 007 X08, FR-024): its
 # severity-ranked findings as a pull-request review that requests changes, submitted with the

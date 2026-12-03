@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -27,7 +27,7 @@ env:
   # as an outage, not handed to a person (009 FR-010). Empty treats every stop as a decision.
   ENVIRONMENT_STOP_PATTERN: "EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|could not resolve host|network is unreachable|temporary failure in name resolution"
   # How long a run whose setup failed waits before the sweep tries it again (009 FR-011).
-  CONFIG_RETRY_HOURS: "24"
+  CONFIG_RETRY_HOURS: "1"
   ATTEMPT_MARKER: "<!-- agent-implement-attempt -->"
   # The local branch the agent works on, created before it starts (FR-115). The pull request
   # is built from the local branch named in create_pull_request's `branch`, so the two must

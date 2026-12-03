@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-merge-gate.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -11,7 +11,7 @@ env:
   # How far a change reaches, measured before the agent reads it (feature 009 FR-001 to FR-003).
   # Projected from the profile's `gate.reach` and the declared packs; empty patterns match
   # nothing, and a threshold of 0 is off.
-  REACH_OWNER_PATHS: ""
+  REACH_OWNER_PATHS: "(^owned/)"
   REACH_SENSITIVE_PATHS: ""
   REACH_IGNORE_PATHS: "([.](test|spec)[.][cm]?[jt]sx?$|(^|/)__tests__/)"
   REACH_HIGH_FILES: "0"
@@ -506,6 +506,15 @@ jobs:
             **Verdict:** review
       # The reviewer sees the change working: the evidence template replays its verification
       # plans before anyone opens it (009 FR-027). Installed only when the profile asks.
+      - name: Capture evidence for the reviewer
+        if: needs.subject.outputs.advise != 'true' && needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.subject.outputs.pr }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: gh workflow run evidence.yml --repo "$REPO" --ref "$REF" -f pr-number="$PR"
       - name: Ask the owners to review
         if: needs.subject.outputs.advise != 'true' && needs.protected_changes.outputs.requires_review == 'true' && needs.subject.outputs.conclusion != 'failure' && needs.protected_changes.outputs.owner_hit == 'true' && needs.protected_changes.outputs.owners != ''
         env:

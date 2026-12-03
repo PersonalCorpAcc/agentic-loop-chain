@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/refine/normalise-split-output/normalise-split-output.sh. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/refine/normalise-split-output/normalise-split-output.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Make a refine split's safe outputs safe to apply, before gh-aw's handlers read them
 # (FR-114). Runs as a post-step of refine's agent job: after gh-aw has ingested the agent's
