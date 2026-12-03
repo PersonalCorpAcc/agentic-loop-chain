@@ -93,8 +93,13 @@ outputs:
     description: How many promotion pull requests this run opened.
     value: ${{ steps.promote.outputs.promoted }}
   reason:
-    description: Why nothing moved, when nothing did, from the outcome enumeration.
+    description: >-
+      Why nothing moved, when nothing did, from the outcome enumeration; `stage-red` whenever a
+      stage was held because its tip is red, even if another stage moved (012 T017).
     value: ${{ steps.promote.outputs.reason }}
+  red-stages:
+    description: The stages held because the required check failed at their tip, comma-separated.
+    value: ${{ steps.promote.outputs.red-stages }}
 runs:
   using: composite
   steps:
