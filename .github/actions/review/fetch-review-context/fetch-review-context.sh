@@ -19,7 +19,7 @@ printf '%s' "${THREADS:-[]}" | jq '[.[] | select(.kind == "review")]' > "$dir/ch
 # one (incident I-26) crashed this step. The file is read as
 # text, not shown on a terminal: pass the flag wherever this gh offers it (FR-119).
 diff_flags=()
-if gh pr diff --help 2>&1 | grep -q -- '--allow-escape-sequences'; then diff_flags=(--allow-escape-sequences); fi
+if gh pr diff --help 2>&1 | grep -c -- '--allow-escape-sequences' >/dev/null; then diff_flags=(--allow-escape-sequences); fi
 gh pr diff "$PR" --repo "$REPO" "${diff_flags[@]}" > "$dir/diff.patch"
 gh api "repos/$REPO/pulls/$PR/comments" --paginate \
   --jq '[.[] | {id, path, line, author: .user.login, body, in_reply_to_id}]' \

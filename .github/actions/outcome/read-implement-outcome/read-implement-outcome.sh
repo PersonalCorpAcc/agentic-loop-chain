@@ -49,7 +49,7 @@ if [ -n "${OUTPUT_FILE:-}" ] && [ -f "$OUTPUT_FILE" ]; then
       echo "The agent reported the run incomplete: ${incomplete}"
       # Stopped by the sandbox's network, not by the work: a resolver or connection error is the
       # environment's, so it is retried as an outage rather than handed to a person (009 FR-010).
-      if [ -n "${ENVIRONMENT_STOP_PATTERN:-}" ] && printf '%s\n' "$incomplete" | grep -qiE -- "$ENVIRONMENT_STOP_PATTERN"; then
+      if [ -n "${ENVIRONMENT_STOP_PATTERN:-}" ] && printf '%s\n' "$incomplete" | grep -ciE -- "$ENVIRONMENT_STOP_PATTERN" >/dev/null; then
         outcome=environment
         why="environment-stop"
       fi
@@ -73,7 +73,7 @@ if [ -z "$source" ]; then
   # without --allow-escape-sequences: every read failed with that, which read as "not archived
   # yet" and left no outcome at all (incident I-20). An older gh has no such flag.
   log_flags=()
-  if gh api --help 2>&1 | grep -q -- '--allow-escape-sequences'; then log_flags=(--allow-escape-sequences); fi
+  if gh api --help 2>&1 | grep -c -- '--allow-escape-sequences' >/dev/null; then log_flags=(--allow-escape-sequences); fi
   # A called workflow shares the caller's run id, so the agent job is in this run.
   job_id="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
     --jq '[.jobs[] | select(.name | endswith("agent"))] | last | .id // empty')"

@@ -39,7 +39,7 @@ fi
 # without --allow-escape-sequences: every read failed with that, which read as "not archived
 # yet" and left no outcome at all (incident I-17). An older gh has no such flag.
 log_flags=()
-if gh api --help 2>&1 | grep -q -- '--allow-escape-sequences'; then log_flags=(--allow-escape-sequences); fi
+if gh api --help 2>&1 | grep -c -- '--allow-escape-sequences' >/dev/null; then log_flags=(--allow-escape-sequences); fi
 # The job finished seconds ago and its log is archived a little later, so an empty read is
 # asked again before it is taken as "nothing said".
 log="$(mktemp)"

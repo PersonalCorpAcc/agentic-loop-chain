@@ -85,7 +85,7 @@ excerpt="$(printf '%s' "$excerpt" | head -c "${MAX_LOG:-6000}")"
 # Factory Manager, 02/12/2026: a rate-limited compile opened an implement issue). Re-run the failed
 # jobs instead, a bounded number of times; a run that fails the same way again gets its issue.
 TRANSIENT='API rate limit exceeded|secondary rate limit|HTTP 429|429 Too Many Requests|failed to download import|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Could not resolve host|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out|TLS handshake timeout|socket hang up'
-if [ "${run_attempt:-1}" -le "${CI_RERUNS:-2}" ] && printf '%s\n' "$clean" | grep -Eiq "$TRANSIENT"; then
+if [ "${run_attempt:-1}" -le "${CI_RERUNS:-2}" ] && printf '%s\n' "$clean" | grep -Eic "$TRANSIENT" >/dev/null; then
   cause="$(printf '%s\n' "$clean" | grep -Eio "$TRANSIENT" | head -n 1)"
   if gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs" >/dev/null 2>&1; then
     finish acted ci-transient-rerun "" "Run ${RUN_ID} failed on '${cause}', which no change fixes; re-ran its failed jobs (attempt ${run_attempt:-1})."
