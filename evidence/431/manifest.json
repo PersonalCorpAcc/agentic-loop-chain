@@ -1,0 +1,15 @@
+[
+  {
+    "plan": "verification/home/verification-plan.md",
+    "slug": "home",
+    "status": "captured",
+    "shots": [
+      {
+        "capture": "home",
+        "expect": "",
+        "file": "home/01-home.png"
+      }
+    ],
+    "error": ""
+  }
+]
