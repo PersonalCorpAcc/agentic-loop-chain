@@ -122,3 +122,28 @@ estimation:
   scale: ["1", "2", "3", "5", "8", "13", "21"]
   labelPrefix: sp-
   unitWording: "points"
+
+docsAudit:
+  everyDays: 1
+
+limits:
+  staleAuditDays: 1
+  configRetryHours: 1
+  slowRetryDays: 1
+
+evidence:
+  enabled: true
+  beforeReview: true
+  startCommand: "pnpm run preview"
+  url: "http://127.0.0.1:4173/"
+
+deploy:
+  environments: ["eval"]
+  expectWithinMinutes: 0
+
+digest:
+  enabled: true
+
+gate:
+  reach:
+    ownerPaths: ["owned/**"]

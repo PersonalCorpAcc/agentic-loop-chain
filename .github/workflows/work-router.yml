@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 667543c8be00. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -148,6 +148,8 @@ on:
           - release
           # CI's own report of a break no agent's pull request will fix (FR-153).
           - ci-break
+          # The documentation audit (feature 009 FR-028); the belt starts it when due.
+          - docs-audit
       issue-number:
         description: "Issue number (required for refine / implement / triage)"
         required: false
@@ -742,6 +744,25 @@ jobs:
       BOT_APP_ID: ${{ secrets.BOT_APP_ID }}
       BOT_PRIVATE_KEY: ${{ secrets.BOT_PRIVATE_KEY }}
 
+  call-docs-audit:
+    # The documentation audit (feature 009 FR-028). write-all because a called worker's jobs
+    # may ask for no more than its caller grants, and a narrower grant is a startup failure with
+    # no log; the worker itself is read-all and writes only through its conclude job.
+    needs: classify
+    if: needs.classify.outputs.route == 'docs-audit'
+    uses: ./.github/workflows/agent-docs-audit.lock.yml
+    concurrency:
+      group: docs-audit
+      cancel-in-progress: false
+    permissions: write-all
+    with:
+      trigger-kind: ${{ needs.classify.outputs.trigger-kind }}
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CODEX_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      BOT_APP_ID: ${{ secrets.BOT_APP_ID }}
+      BOT_PRIVATE_KEY: ${{ secrets.BOT_PRIVATE_KEY }}
+
   call-release:
     needs: [classify, authorize]
     if: needs.classify.outputs.route == 'release' && needs.authorize.outputs.trusted == 'true'
@@ -1307,8 +1328,8 @@ jobs:
           # comment promised a retry that never came (incident I-67).
           RETRY_AFTER_MINUTES="6" \
             RETRY_ATTEMPTS="5" \
-            CONFIG_RETRY_HOURS="24" \
-            SLOW_RETRY_DAYS="7" SLOW_RETRIES_PER_SWEEP="3" \
+            CONFIG_RETRY_HOURS="1" \
+            SLOW_RETRY_DAYS="1" SLOW_RETRIES_PER_SWEEP="3" \
             bash ./.github/actions/belt/retry-pending/retry-pending.sh ||
             echo "::warning::The retry sweep did not finish; the sweeps below still run."
 
@@ -1341,6 +1362,8 @@ jobs:
 
           # Deployments that failed, stalled, never started or do not answer: one issue per
           # environment for a person (feature 008). Installed only when the profile names one.
+          DEPLOY_ENVIRONMENTS="eval" DEPLOY_BRANCH="main" DEPLOY_STALL_MINUTES="30" DEPLOY_EXPECT_MINUTES="0" DEPLOY_HEALTH_URL="" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" REVIEW_LABEL="review" bash ./.github/actions/belt/deploy-watch/deploy-watch.sh || echo "::warning::The deploy watch did not finish; the sweeps below still run."
+
           # Dependabot's updates within the profile's scope, armed to merge once the forge's own checks
           # and rules allow (009 FR-021). Installed only when the profile turns it on.
           # A CI break that ended without its issue's pull request -- a re-run passed, another change
@@ -1364,6 +1387,22 @@ jobs:
             RED_BASE_WAIT_HOURS="2" REVIEW_LABEL="review" \
             bash ./.github/actions/belt/sweeps/sweep-bot-pull-requests.sh ||
             echo "::warning::The pull request sweep did not reach the end of the list; the next sweep will try again."
+      - name: Rewrite the loop digest when it is a day old
+        # One issue listing everything waiting on a person, and the 14-day autonomy figure
+        # (feature 009 FR-022, FR-023). The belt runs it on every pass and it writes only when the
+        # digest's own timestamp is a day old: no schedule of its own ("No new clock"). After the
+        # sweeps, so it reads the state they leave. A failure is a warning, never the belt's.
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
+        continue-on-error: true
+        uses: ./.github/actions/belt/loop-digest
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          bot-login: "personalcorpacc-agentic-loop[bot]"
+          review-label: "review"
+          hold-label: "hold"
+          stale-audit-label: "stale-audit"
+          title: "Loop digest"
+          notify: ""
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/outcome/record-outcome
@@ -1372,6 +1411,54 @@ jobs:
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: belt
           detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || job.status == 'success' && 'Reconciled the bot pull requests and the stale reservations; the step log names each one and what was decided.' || 'The hourly belt did not finish; the step log names the last pull request it reached.' }}"
+
+  dispatch-docs-audit:
+    # The documentation audit's clock (feature 009 FR-028), a section of the belt rather than a
+    # schedule: whenever a belt runs, it starts the audit once the last documentation report and
+    # the last audit are both older than docsAudit.everyDays. Timestamps decide, so a late,
+    # missed or doubled belt changes nothing. Installed only when everyDays is above 0.
+    needs: classify
+    if: needs.classify.outputs.route == 'belt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the starter script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/audit/start-docs-audit
+            .github/actions/lib/router-dispatch
+            .github/actions/outcome/record-outcome
+      - name: Create bot token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Start the documentation audit if it is due
+        id: start
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          # The default branch, as every dispatch in this file (FR-025).
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVERY_DAYS: "1"
+          # The label the documentation audit's conclude job puts on its report.
+          REPORT_LABEL: "docs-audit"
+        run: bash ./.github/actions/audit/start-docs-audit/start-docs-audit.sh
+      - name: Record the outcome
+        if: always()
+        uses: ./.github/actions/outcome/record-outcome
+        with:
+          outcome: ${{ steps.app-token.outcome == 'failure' && 'failed' || steps.start.outcome == 'success' && steps.start.outputs.outcome || 'failed' }}
+          reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.start.outcome == 'success' && steps.start.outputs.reason || 'dispatch-refused' }}
+          route: docs-audit
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.start.outputs.reason == 'dispatched' && 'Started the documentation audit; no report or audit within docsAudit.everyDays.' || steps.start.outputs.reason == 'docs-audit-not-due' && 'The documentation audit is not due yet.' || 'Could not start the documentation audit; the next belt will try again.' }}"
 
   # Named `promote`, not `call-promote`: that prefix belongs to jobs that call a worker with
   # an agent inside it, and the metrics collector matches on it. This job runs no model at
@@ -1561,7 +1648,7 @@ jobs:
           token: ${{ github.token }}
           # A report nobody actioned stops holding an audit slot (feature 009 FR-020).
           stale-label: stale-audit
-          stale-days: "14"
+          stale-days: "1"
       - name: Record the outcome
         if: always()
         uses: ./.github/actions/outcome/record-outcome
