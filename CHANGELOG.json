@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "timestamp": "2026-12-03T22:01:48Z",
+      "issue": 461,
+      "title": "Refuse durations longer than a year",
+      "summary": "Refuse durations longer than a year",
+      "commit": "e7957c3"
+    },
+    {
       "timestamp": "2026-12-03T21:40:44Z",
       "issue": 450,
       "title": "[eval] Promote from a red first stage (promote-held-red-stage, run 1)",
@@ -132,13 +139,6 @@
       "title": "[canary] Daily cycle, run 44898355974",
       "summary": "Add run-44898355974 marker",
       "commit": "48cd4f1"
-    },
-    {
-      "timestamp": "2026-11-21T13:23:35Z",
-      "issue": 65,
-      "title": "[canary] Daily cycle, run 44894404895",
-      "summary": "Add canary file for run 44894404895",
-      "commit": "e20da39"
     }
   ]
 }
