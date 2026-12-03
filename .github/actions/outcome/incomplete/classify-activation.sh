@@ -29,8 +29,8 @@ if [ "${artefact_only:-false}" = true ]; then
   echo "Activation failed only in an artefact step, which is GitHub's service, not this repository's setup."
 elif [ -n "${job_id:-}" ]; then
   log_flags=()
-  if gh api --help 2>&1 | grep -q -- '--allow-escape-sequences'; then log_flags=(--allow-escape-sequences); fi
-  if gh api "${log_flags[@]}" "repos/$REPO/actions/jobs/${job_id}/logs" 2>/dev/null | tail -n "${TAIL_LINES:-80}" | grep -qE "$TRANSIENT"; then
+  if gh api --help 2>&1 | grep -c -- '--allow-escape-sequences' >/dev/null; then log_flags=(--allow-escape-sequences); fi
+  if gh api "${log_flags[@]}" "repos/$REPO/actions/jobs/${job_id}/logs" 2>/dev/null | tail -n "${TAIL_LINES:-80}" | grep -cE "$TRANSIENT" >/dev/null; then
     kind=outage
     echo "Activation's last lines carry a transient answer from GitHub, not a setup fault."
   fi

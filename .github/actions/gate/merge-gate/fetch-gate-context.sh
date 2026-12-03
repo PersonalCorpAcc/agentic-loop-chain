@@ -15,7 +15,7 @@ mkdir -p "$dir"
 # that adds one (incident I-08) crashed this step. The file
 # is read as text, not shown on a terminal: pass the flag wherever this gh offers it.
 diff_flags=()
-if gh pr diff --help 2>&1 | grep -q -- '--allow-escape-sequences'; then diff_flags=(--allow-escape-sequences); fi
+if gh pr diff --help 2>&1 | grep -c -- '--allow-escape-sequences' >/dev/null; then diff_flags=(--allow-escape-sequences); fi
 gh pr diff "$PR" --repo "$REPO" "${diff_flags[@]}" > "$dir/diff.patch"
 gh pr view "$PR" --repo "$REPO" --json title,body,files,additions,deletions \
   > "$dir/pr.json"

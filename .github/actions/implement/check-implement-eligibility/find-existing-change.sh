@@ -22,7 +22,7 @@ if [ "$state" = "OPEN" ]; then
   echo "open=true" >> "$GITHUB_OUTPUT"
   echo "::notice::#${ISSUE_NUMBER} already has open pull request #${LINKED_PR} from this loop. This run stops rather than opening a second one."
 elif [ "$state" = "MERGED" ] && ! gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json labels --jq '.labels[].name' \
-    | grep -qxE "${HOLD_LABEL}|${ROLLBACK_LABEL}"; then
+    | grep -cxE "${HOLD_LABEL}|${ROLLBACK_LABEL}" >/dev/null; then
   # Merged and travelling: a re-implement is wanted only once the change is held or rolled back.
   echo "open=true" >> "$GITHUB_OUTPUT"
   echo "::notice::#${ISSUE_NUMBER} already has merged pull request #${LINKED_PR}, and the issue is neither held nor rolled back. This run stops rather than implementing it again."

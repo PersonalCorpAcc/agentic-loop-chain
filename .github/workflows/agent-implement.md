@@ -838,7 +838,7 @@ pre-agent-steps:
   - name: Install the specification tool the pipeline requires
     run: |
       set -euo pipefail
-      if command -v openspec > /dev/null 2>&1 && openspec --version 2>/dev/null | grep -q "1.8.0"; then
+      if command -v openspec > /dev/null 2>&1 && openspec --version 2>/dev/null | grep -c "1.8.0" >/dev/null; then
         echo "openspec 1.8.0 already installed"
         exit 0
       fi

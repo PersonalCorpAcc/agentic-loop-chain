@@ -24,7 +24,7 @@ if [ -z "${RELEASE_PATTERN:-}" ]; then
   echo "This repository cuts no release branches; nothing to carry back."
   exit 0
 fi
-if ! printf '%s' "$BASE_REF" | grep -qE "${RELEASE_PATTERN}"; then
+if ! printf '%s' "$BASE_REF" | grep -cE "${RELEASE_PATTERN}" >/dev/null; then
   echo "${BASE_REF} is not a release branch; the trunk is where this change already is."
   exit 0
 fi

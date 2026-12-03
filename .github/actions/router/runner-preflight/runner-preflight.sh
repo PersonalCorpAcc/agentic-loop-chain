@@ -36,7 +36,7 @@ for tier in "agent=${TIER_AGENT:-}" "slim=${TIER_SLIM:-}" "ci=${TIER_CI:-}"; do
   [ -n "$labels" ] || continue
   self_hosted=false
   for label in ${labels//,/ }; do
-    printf '%s' "$label" | grep -Eq "$hosted" || self_hosted=true
+    printf '%s' "$label" | grep -Ec "$hosted" >/dev/null || self_hosted=true
   done
   [ "$self_hosted" = true ] || continue
   if [ -z "$source" ]; then

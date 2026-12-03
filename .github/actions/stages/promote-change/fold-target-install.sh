@@ -48,7 +48,7 @@ is_installed() {
   for ref in HEAD "$target"; do
     # sed reads to the end: `head` closes the pipe early, and under pipefail a large file's
     # `git show` then fails with SIGPIPE and the check says no (incident I-28).
-    if git show "${ref}:$1" 2>/dev/null | sed -n '1,3p' | grep -q "Managed by "; then return 0; fi
+    if git show "${ref}:$1" 2>/dev/null | sed -n '1,3p' | grep -c "Managed by " >/dev/null; then return 0; fi
   done
   return 1
 }

@@ -24,7 +24,7 @@ fi
 for child in $children; do
   [ "$child" = "$PARENT" ] && continue
   if gh issue view "$child" --repo "$REPO" --json labels --jq '.labels[].name' \
-    | grep -qx "$REFINED_LABEL"; then
+    | grep -cx "$REFINED_LABEL" >/dev/null; then
     echo "#$child was already handed over; leaving it alone"
     continue
   fi

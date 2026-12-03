@@ -15,7 +15,7 @@ pre-agent-steps:
     run: |
       set -euo pipefail
 
-      if command -v rtk > /dev/null 2>&1 && rtk --version 2>/dev/null | grep -q "${RTK_VERSION}"; then
+      if command -v rtk > /dev/null 2>&1 && rtk --version 2>/dev/null | grep -c "${RTK_VERSION}" >/dev/null; then
         echo "RTK ${RTK_VERSION} already installed"
         exit 0
       fi
