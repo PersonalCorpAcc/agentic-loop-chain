@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/mergeable/mergeable.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/mergeable/mergeable.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Whether a pull request can merge, asked the one way (deep review X-06). Sourced, never run. Three
 # copies polled it three ways -- six or eight tries, on `mergeable` or on `mergeStateStatus` -- and
