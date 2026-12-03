@@ -30,7 +30,7 @@ if ! [ -s "$compare_file" ] ||
   exit 0
 fi
 
-is_test() { printf '%s\n' "$1" | grep -qE -- "$test_files"; }
+is_test() { printf '%s\n' "$1" | grep -cE -- "$test_files" >/dev/null; }
 
 while IFS= read -r file; do
   [ -n "$file" ] || continue

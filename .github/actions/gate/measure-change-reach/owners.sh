@@ -54,7 +54,7 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   decided=""
   for index in "${!patterns[@]}"; do
-    if printf '%s\n' "$path" | grep -qE -- "${patterns[$index]}"; then decided="${owner_lists[$index]}"; fi
+    if printf '%s\n' "$path" | grep -cE -- "${patterns[$index]}" >/dev/null; then decided="${owner_lists[$index]}"; fi
   done
   owners="$owners $decided"
 done

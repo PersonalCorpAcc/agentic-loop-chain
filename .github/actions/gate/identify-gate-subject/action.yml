@@ -227,7 +227,9 @@ runs:
         promotion=false
         # shellcheck source=../../lib/markers/markers.sh
         . "${GITHUB_ACTION_PATH}/../../lib/markers/markers.sh"
-        if marker_values promotion-pr <<<"$body" | grep -q .; then promotion=true; fi
+        # shellcheck source=../../lib/grep-q/grep-q.sh
+        . "${GITHUB_ACTION_PATH}/../../lib/grep-q/grep-q.sh"
+        if marker_values promotion-pr <<<"$body" | grep_q .; then promotion=true; fi
         echo "promotion=$promotion" >> "$GITHUB_OUTPUT"
 
         # The classifier resolved this once already and passed it down. When it did not --
