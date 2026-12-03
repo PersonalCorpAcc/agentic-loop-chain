@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/gate-dispatch/gate-dispatch.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/lib/gate-dispatch/gate-dispatch.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 # shellcheck shell=bash
 #
 # What the router's two merge-gate sweeps share (feature 007 WF-13, FR-036). The conflict
@@ -21,6 +21,8 @@
 #   RED_BASE_WAIT_HOURS  how long a pull request failing exactly as its base fails waits before
 #                      the gate spends an attempt on it (009 FR-013; 0 turns it off)
 #   REVIEW_LABEL       what a stranded pull request is labelled (009 FR-014)
+#   MERGE_METHOD       the profile's merge method: how a red pull request whose base moved after
+#                      its CI run takes the new base (001 T243); unset, it is left to the gate
 # and gets the functions below. Every lookup is through `gh`, so a test can stand in for it.
 
 # pr_issues: every issue a pull request carries, one rule (FR-030, FR-056).
@@ -204,6 +206,61 @@ base_is_red_alike() {
   return 0
 }
 
+# A red CI run older than its base's tip (feature 001 T243, decision D17). CI on a pull request
+# tests the merge of its head into its base as the base stood when the run started, and a re-run
+# replays that same merge: when the base has moved since -- the fix for this failure landed on it,
+# usually -- a re-run fails again for a reason that no longer exists, and the gate would spend an
+# attempt repairing it. Only a new push to the head rebuilds the merge, and the loop pushes no empty
+# commit. How the head may take the base is the merge method's (constitution, Constraints):
+#   merge, squash  the forge is asked to update the branch (PUT pulls/N/update-branch, which merges
+#                  the base into the head), pinned to the head CI judged so a newer push is never
+#                  overwritten; the App's push starts CI afresh and the gate reads that instead.
+#   rebase         the head may not take a merge commit, so the pull request is a person's: labelled
+#                  REVIEW_LABEL and told once per head commit, keyed on `<!-- base-moved: <head sha> -->`.
+# A snapshot promotion (its body carries `promotion-snapshot:`) is left alone: the promotion route
+# replaces a red snapshot with a newer one (FR-153), and a merge into it would change what it is a
+# snapshot of. Returns 0 when it acted, so the gate is not dispatched on the stale run; 1 otherwise,
+# including when the forge refused the update (a conflict, a head that moved): the gate decides.
+# MERGE_METHOD is the caller's, projected from the profile; unset, nothing is done.
+update_if_base_moved() {
+  local pr="$1" run_id="$2" meta base head_sha snapshot ran_at base_at marker
+  [ -n "${MERGE_METHOD:-}" ] && [ -n "$run_id" ] || return 1
+  meta="$(gh api "repos/$REPO/pulls/$pr" \
+    --jq '[.base.ref, .head.sha, ((.body // "") | contains("promotion-snapshot:"))] | @tsv' 2>/dev/null || true)"
+  IFS=$'\t' read -r base head_sha snapshot <<<"$(printf '%s' "$meta" | tr -d '\r')"
+  [ -n "${base:-}" ] && [ -n "${head_sha:-}" ] && [ "${snapshot:-}" != true ] || return 1
+  ran_at="$(gh api "repos/$REPO/actions/runs/$run_id" --jq '.run_started_at // .created_at // ""' 2>/dev/null | tr -d '\r' || true)"
+  base_at="$(gh api "repos/$REPO/commits/$base" --jq '.commit.committer.date // ""' 2>/dev/null | tr -d '\r' || true)"
+  [ -n "$ran_at" ] && [ -n "$base_at" ] && [[ "$base_at" > "$ran_at" ]] || return 1
+
+  case "$MERGE_METHOD" in
+    merge | squash)
+      if gh api --method PUT "repos/$REPO/pulls/$pr/update-branch" -f "expected_head_sha=$head_sha" >/dev/null 2>&1; then
+        echo "PR #$pr: CI run $run_id failed against $base as it stood before $base_at; asked the forge to update the branch from $base, so CI runs on today's $base instead of the gate repairing a stale run."
+        return 0
+      fi
+      echo "::warning::PR #$pr: its base $base moved after CI run $run_id, and the forge refused to update the branch (a conflict, or a newer head); the gate will look at it."
+      return 1
+      ;;
+    rebase)
+      # Read and written by the one marker rule (markers.sh): a quoted marker is not one.
+      marker="$(marker_line base-moved "$head_sha")"
+      if gh api "repos/$REPO/issues/$pr/comments?per_page=100" --paginate --jq '.[].body' 2>/dev/null | marker_has base-moved "$head_sha"; then
+        echo "PR #$pr: its base $base moved after CI run $run_id; already handed to a person on this head."
+        return 0
+      fi
+      gh issue edit "$pr" --repo "$REPO" --add-label "${REVIEW_LABEL:-review}" >/dev/null 2>&1 ||
+        echo "::warning::#${pr}: could not add ${REVIEW_LABEL:-review}."
+      gh pr comment "$pr" --repo "$REPO" --body "${marker}
+This pull request's CI failed against \`${base}\` as it stood before ${base_at}, and \`${base}\` has moved since. A re-run would test the same old merge, and under the \`rebase\` merge method the loop does not merge \`${base}\` into the branch, so it is handed to a person: rebase the branch onto \`${base}\` and push with \`--force-with-lease\`, and CI runs on the new head." >/dev/null 2>&1 ||
+        echo "::warning::PR #$pr: could not say its base moved; the review label still marks it."
+      echo "PR #$pr: its base $base moved after CI run $run_id; under rebase that is a person's, labelled ${REVIEW_LABEL:-review}."
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 # A pull request the gate's budget ran out on, told once and handed to a person (009 FR-014). It
 # used to be skipped in silence on every sweep after, waiting for somebody to notice.
 announce_stranded() {
@@ -280,6 +337,7 @@ dispatch_gate_if_due() {
   if [ "$ci_conclusion" = failure ]; then
     rerun_if_runner_lost "$pr" "$ci_run_id" && return 0
     base_is_red_alike "$pr" "$ci_run_id" && return 0
+    update_if_base_moved "$pr" "$ci_run_id" && return 0
   fi
   if gate_is_live "$pr"; then
     echo "PR #$pr: a merge-gate run is already live; not dispatching another."
