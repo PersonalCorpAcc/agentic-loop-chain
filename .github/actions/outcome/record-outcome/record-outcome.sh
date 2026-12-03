@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/record-outcome/record-outcome.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/record-outcome/record-outcome.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # One line per job saying what happened and why (FR-058).
 #
@@ -91,6 +91,9 @@ readonly REASONS=(
   # Written inside an expression, which the route matrix could not see until 30/11/2026, so the
   # step that should have said "failed" failed instead (FR-161).
   promotion-failed
+  # The stage a promotion would leave is red: its required check failed at its tip, so nothing
+  # is promoted from it until CI is green there again (012 T017, decision D17).
+  stage-red
   # A human is needed, or the machinery could not proceed.
   conflict-handed-off
   review-requested
@@ -121,6 +124,8 @@ readonly REASONS=(
   # (incident I-22).
   activation-failed
   not-authorised
+  # A scheduled run on a repository doctor has not armed: it classifies nothing and stops (001 T193).
+  not-armed
   invalid-input
   # The loop digest (feature 009 FR-022): the digest issue was rewritten, or it is less than a
   # day old by the timestamp it carries and nothing was written.

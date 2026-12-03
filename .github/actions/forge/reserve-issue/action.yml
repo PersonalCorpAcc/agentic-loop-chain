@@ -1,0 +1,45 @@
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/forge/reserve-issue/action.yml. Profile digest: 785a8c606d65. Update with software-factory update --force; consumer edits may be overwritten.
+name: Reserve issue
+description: >
+  Claim an issue for the bot before an agent starts: add the working label, add any route
+  label, and clear the human-needed label, so the claim is one step and contradictory labels
+  never coexist. One action for the router and every worker that reserves (deep review R5).
+inputs:
+  token:
+    description: The App's token. Clears the human-needed label and adds the extra labels.
+    required: true
+  working-token:
+    description: >
+      The token that adds the working label. The workflow's own by default, on purpose: a label
+      the App adds raises a labeled event, and the router would route the working label straight
+      back into the worker already running. The router's authorisation passes the App's token,
+      because that event is the one that starts the work.
+    required: false
+    default: ${{ github.token }}
+  issue-number:
+    description: The issue to reserve.
+    required: true
+  working-label:
+    description: The label that says the bot owns the issue.
+    required: true
+  review-label:
+    description: The label that says a person is needed, removed if present. Empty to leave it alone.
+    required: false
+    default: ''
+  labels:
+    description: Further labels to add with the App's token, one per line or comma separated.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Reserve the issue
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        WORKING_TOKEN: ${{ inputs.working-token }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        WORKING_LABEL: ${{ inputs.working-label }}
+        REVIEW_LABEL: ${{ inputs.review-label }}
+        LABELS: ${{ inputs.labels }}
+      run: bash "${GITHUB_ACTION_PATH}/reserve-issue.sh"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/promote-change.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Move the changes that are ready one stage along the chain (FR-031).
 #
@@ -54,7 +54,7 @@ report_and_exit() {
 skipped_because() {
   local candidate="$1" entry
   [ "$promoted" -eq 0 ] || return 0
-  for entry in conflict-handed-off rollback hold hotfix soak-pending already-present no-eligible-change; do
+  for entry in conflict-handed-off stage-red rollback hold hotfix soak-pending already-present no-eligible-change; do
     case "$entry" in
       "$candidate") reason="$candidate"; return 0 ;;
       "$reason") return 0 ;;
@@ -250,6 +250,17 @@ add_label() {
   gh api --method POST "repos/${REPO}/issues/${issue}/labels" -f "labels[]=${name}" >/dev/null 2>&1
 }
 
+# Whether an issue is open, from the forge. Unreadable is not open. The look-back reads every
+# change ever merged into a stage, so most of what it meets belongs to closed issues, and a label
+# or a comment on one of those reopens nothing and tells nobody: it is noise on work long finished,
+# and a side effect on closed work (007 T217, decision D17). What this route cannot carry for a
+# closed issue is named in the promotion pull request instead.
+issue_is_open() {
+  local state
+  state="$(gh issue view "$1" --repo "$REPO" --json state --jq '.state' 2>/dev/null)" || return 1
+  [ "$(printf '%s' "$state" | tr -d '\r')" = OPEN ]
+}
+
 # Every pull request merged into a stage, as the forge lists them (newest created first), passed
 # through the jq <filter>. gh pages the list itself, a hundred at a time, up to the limit, so the
 # limit is a ceiling rather than a window: it is above the merges any one stage takes in its life,
@@ -329,17 +340,34 @@ issues_behind() {
 # GitHub holds for that commit: the same name protection requires and the gate reads (FR-068).
 # Answers `true` only for a failure; pending, green, unreadable or unnamed are all `false`, so a
 # promotion is never replaced on a guess.
-promotion_ci_failed() {
-  local pr="$1" head conclusion
-  [ -n "${REQUIRED_CHECK:-}" ] || { echo false; return; }
-  head="$(gh pr view "$pr" --repo "$REPO" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || { echo false; return; }
-  conclusion="$(gh api "repos/${REPO}/commits/${head}/check-runs?per_page=100" \
+required_check_failed_at() {
+  local sha="$1" conclusion
+  [ -n "${REQUIRED_CHECK:-}" ] && [ -n "$sha" ] || { echo false; return; }
+  conclusion="$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" \
     --jq "[.check_runs[] | select(.name == \"${REQUIRED_CHECK}\")] | sort_by(.started_at) | last | .conclusion // \"\"" 2>/dev/null)" ||
     { echo false; return; }
-  case "$conclusion" in
+  case "$(printf '%s' "$conclusion" | tr -d '\r')" in
     failure | timed_out) echo true ;;
     *) echo false ;;
   esac
+}
+promotion_ci_failed() {
+  local head
+  [ -n "${REQUIRED_CHECK:-}" ] || { echo false; return; }
+  head="$(gh pr view "$1" --repo "$REPO" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || { echo false; return; }
+  required_check_failed_at "$head"
+}
+
+# A stage whose own tip is red promotes nothing (012 T017, decision D17; best practice V1: no
+# pull request when a verifier fails). CI runs on every push to a stage branch and the ci-break
+# route opens the fix (FR-152, FR-153); carrying a red stage's changes on would put a build the
+# stage itself rejects in front of the next one. The same reading as a red promotion's: the
+# required check's latest run on the commit, and only a failure counts, so a pending, green or
+# unreadable tip promotes as before. Called once the pair's branches are fetched.
+stage_is_red() {
+  local stage="$1" tip
+  tip="$(git rev-parse --verify --quiet "refs/remotes/origin/${stage}" 2>/dev/null || true)"
+  [ "$(required_check_failed_at "$tip")" = true ]
 }
 
 # The loop's own reinstall (operations/repositories/reinstall-repository.sh) is merged into every
@@ -396,6 +424,12 @@ promote_by_snapshot() {
     fi
 
     git fetch --no-tags origin "${previous}:refs/remotes/origin/${previous}" "${next}:refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+
+    if stage_is_red "$previous"; then
+      note "::warning::${previous} is red: its ${REQUIRED_CHECK} check failed at its tip, so nothing is promoted from it to ${next} until it is green again."
+      skipped_because "stage-red"
+      continue
+    fi
 
     soak_seconds="$(duration_seconds "$(soak_for "$next")")"
 
@@ -752,6 +786,11 @@ for index in "${!stages[@]}"; do
   # stage turns this off for the pair: such a change must still be labelled rollback below,
   # which is what stops the stage after the next one taking it (FR-053).
   git fetch --no-tags origin "${previous}:refs/remotes/origin/${previous}" "${next}:refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+  if stage_is_red "$previous"; then
+    note "::warning::${previous} is red: its ${REQUIRED_CHECK} check failed at its tip, so nothing is promoted from it to ${next} until it is green again."
+    skipped_because "stage-red"
+    continue
+  fi
   declare -A on_next=()
   while IFS= read -r known; do
     [ -z "$known" ] || on_next["$known"]=1
@@ -761,6 +800,9 @@ for index in "${!stages[@]}"; do
     prefilter=false
   fi
   carried_before=0
+  # What this pair could not carry for a closed issue, named in the promotion it opens (T217).
+  uncarried=()
+  promoted_before_pair="$promoted"
 
   while IFS=$'\t' read -r pr merged_at oid; do
     [ -n "$pr" ] || continue
@@ -885,6 +927,12 @@ for index in "${!stages[@]}"; do
     # here is what stops the next stage in the chain from taking it (FR-053).
     if [ "${#change_ids[@]}" -gt 0 ] && reverted="$(was_rolled_back "$previous" "${change_ids[@]}")"; then
       note "::warning::Issue #${issue} was reverted on ${previous} by ${reverted:0:8}; not promoting it to ${next}."
+      if ! issue_is_open "$issue"; then
+        note "Issue #${issue} is closed, so it is not labelled or commented on; the promotion pull request into ${next} names it."
+        uncarried+=("- #${issue} (from #${pr}): reverted on \`${previous}\` by \`${reverted:0:8}\`, so it does not travel")
+        skipped_because "rollback"
+        continue
+      fi
       # The comment is written once: the label it adds is checked before any of this on the
       # next run, so a rollback is announced rather than repeated every time the cron fires.
       if add_label "$issue" "${ROLLBACK_LABEL:-}"; then
@@ -943,6 +991,13 @@ for index in "${!stages[@]}"; do
       # merge time and the conflict would come back. Under any method the agent's push is a
       # bundle applied fast-forward only, and a resolution is not a fast-forward.
       conflict_subject="$(git log -1 --format=%s "$conflict_sha" 2>/dev/null || true)"
+      if ! issue_is_open "$issue"; then
+        note "::warning::Issue #${issue} is closed and ${conflict_sha:0:8} does not apply onto ${next}; nothing is written on a closed issue, and the promotion pull request into ${next} names the conflict."
+        uncarried+=("- #${issue} (from #${pr}): \`${conflict_sha:0:8}\` (${conflict_subject:-no subject}) does not apply onto \`${next}\`; conflicting files: ${conflict_files:-not recorded}")
+        skipped_because "conflict-handed-off"
+        git switch --detach "refs/remotes/origin/${next}" >/dev/null 2>&1 || true
+        continue
+      fi
       note "::warning::Issue #${issue}: ${conflict_sha:0:8} does not apply onto ${next}; handing it to a person."
 
       # `hold` before the comment: the label is what stops the next run trying again, and a
@@ -1021,6 +1076,16 @@ $(printf '%s\n' "${outstanding[@]}")
 Promote them, or carry them across deliberately. Nothing here is wrong on its own: work waiting on an earlier stage is the ordinary state of a chain."
     fi
 
+    # Older changes of closed issues this run could not carry: a person reads them here, on the
+    # promotion they are reviewing anyway, rather than on an issue nobody watches (T217).
+    if [ "${#uncarried[@]}" -gt 0 ]; then
+      context="${context}
+
+**Not carried: ${#uncarried[@]} older change(s) of closed issues.** Each is on \`${previous}\` and not on \`${next}\`, and could not be carried; its issue is closed, so nothing was written there. Carry it across by hand if \`${next}\` should have it.
+
+$(printf '%s\n' "${uncarried[@]}")"
+    fi
+
     # The change was verified in its own pull request; saying so here is what the gate's test
     # check reads, which held a one-file chain promotion for a person (chain #233, FR-148).
     body="Promotes the change from \`${previous}\` to \`${next}\`.${context}
@@ -1049,6 +1114,10 @@ This change was verified, tested and gated in #${pr} on its way into \`${previou
     break
   done <<<"$listing"
   [ "$carried_before" -eq 0 ] || note "${carried_before} change(s) merged into ${previous} are already on ${next}."
+  if [ "${#uncarried[@]}" -gt 0 ] && [ "$promoted" -eq "$promoted_before_pair" ]; then
+    note "::warning::No promotion into ${next} opened this run, so what it could not carry is named here until one does:"
+    note "$(printf '%s\n' "${uncarried[@]}")"
+  fi
   unset on_next
 done
 

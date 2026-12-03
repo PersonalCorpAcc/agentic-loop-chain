@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/action.yml. Profile digest: 80ad1671f90b. Update with software-factory update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/stages/promote-change/action.yml. Profile digest: 785a8c606d65. Update with software-factory update --force; consumer edits may be overwritten.
 name: Promote change
 description: >
   Move the changes that are ready one stage along the chain: recreate the branch on the next
@@ -80,7 +80,8 @@ inputs:
   required-check:
     description: >-
       The check protection requires, by name. A promotion whose head failed it is replaced by a
-      newer snapshot once the stage below moves (FR-153).
+      newer snapshot once the stage below moves (FR-153), and a stage whose tip failed it promotes
+      nothing until it is green again (012 T017).
     required: false
     default: 'CI'
   changelog-stages:
