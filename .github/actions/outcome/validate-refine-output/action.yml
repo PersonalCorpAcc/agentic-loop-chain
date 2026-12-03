@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/validate-refine-output/action.yml. Profile digest: 785a8c606d65. Update with software-factory update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/outcome/validate-refine-output/action.yml. Profile digest: 2468b111b54f. Update with software-factory update --force; consumer edits may be overwritten.
 name: Validate refine output
 description: Verify agent_output.json contains a usable refinement outcome before any GitHub writes.
 inputs:

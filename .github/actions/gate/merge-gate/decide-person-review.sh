@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/merge-gate/decide-person-review.sh. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/merge-gate/decide-person-review.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # A protected file, a test-integrity finding (007 X06), a high change reach (009 FR-005) or a
 # code-rules finding (009 FR-006) hands the pull request to a person. Each reason is one line of

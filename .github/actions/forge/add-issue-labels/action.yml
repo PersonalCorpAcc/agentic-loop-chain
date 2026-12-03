@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/forge/add-issue-labels/action.yml. Profile digest: 785a8c606d65. Update with software-factory update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/forge/add-issue-labels/action.yml. Profile digest: 2468b111b54f. Update with software-factory update --force; consumer edits may be overwritten.
 name: Add issue labels
 description: Add one or more labels to an issue or pull request.
 inputs:
