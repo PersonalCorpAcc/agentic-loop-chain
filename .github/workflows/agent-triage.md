@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   TRIAGE_LABEL: triage
@@ -98,32 +98,17 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      # GITHUB_TOKEN on purpose. A label applied by the app raises a labeled event, and the
-      # classifier routes bot-working straight back into this same worker: the second run
-      # queues behind this one and then executes, doing the work twice. Nothing needs to see
-      # this label event, because the worker is already running. the router's authorize-work job still
-      # uses the app token, which is the event that starts a human-labelled issue.
-      - name: Mark the issue as in progress
+      # One step claims the issue (deep review R5): the working label with the workflow's token, so
+      # its labeled event does not start this worker a second time, and the human-needed flag off.
+      - name: Reserve the issue
         if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/forge/add-issue-labels
-        with:
-          token: ${{ github.token }}
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.WORKING_LABEL }}
-      - name: Add the triage label if not present
-        if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/forge/add-issue-labels
+        uses: ./.github/actions/forge/reserve-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ inputs.issue-number }}
+          working-label: ${{ env.WORKING_LABEL }}
+          review-label: ${{ env.REVIEW_LABEL }}
           labels: ${{ env.TRIAGE_LABEL }}
-      - name: Clear the human-needed flag
-        if: steps.open.outputs.open == 'true'
-        uses: ./.github/actions/forge/remove-issue-labels
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          issue-number: ${{ inputs.issue-number }}
-          labels: ${{ env.REVIEW_LABEL }}
   validate_output:
     needs: [activation, agent, safe_outputs]
     if: >

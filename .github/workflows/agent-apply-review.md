@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-apply-review.md. Profile digest: 80ad1671f90b. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-apply-review.md. Profile digest: 785a8c606d65. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   # Printed by the prompt as the verification block. Consumers set their own commands.
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
@@ -131,18 +131,18 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
           permission-workflows: write
-      - name: Mark the linked issue as in progress
-        uses: ./.github/actions/forge/add-issue-labels
+      # One step claims the linked issue (deep review R5). The working label goes on with the App's
+      # token here, as it always has, unlike the other workers: on an issue that carries the
+      # implement label its event routes to implement, whose eligibility then finds this pull
+      # request and stops. Kept as it was by a change that only moves the steps.
+      - name: Reserve the linked issue
+        uses: ./.github/actions/forge/reserve-issue
         with:
           token: ${{ steps.app-token.outputs.token }}
+          working-token: ${{ steps.app-token.outputs.token }}
           issue-number: ${{ needs.subject.outputs.issue }}
-          labels: ${{ env.WORKING_LABEL }}
-      - name: Clear the human-needed flag
-        uses: ./.github/actions/forge/remove-issue-labels
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          issue-number: ${{ needs.subject.outputs.issue }}
-          labels: ${{ env.REVIEW_LABEL }}
+          working-label: ${{ env.WORKING_LABEL }}
+          review-label: ${{ env.REVIEW_LABEL }}
   validate_output:
     needs: [activation, subject, agent, safe_outputs]
     # Staged, safe_outputs writes nothing, and a red one can be gh-aw refusing a comment whose
