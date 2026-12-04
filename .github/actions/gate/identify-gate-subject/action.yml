@@ -243,7 +243,7 @@ runs:
           issues="$LINKED_ISSUE"
           [ -n "$issues" ] || issues="$(pr_issue "$PR_NUMBER")"
         fi
-        issue="$(printf '%s' "$issues" | head -n1)"
+        issue="$(printf '%s' "$issues" | awk 'NR <= 1')"
 
         [ -n "$issue" ] || none "PR #$PR_NUMBER belongs to no issue, so there is nothing to assess it against. A pull request this loop opens without one -- a stage synchronisation, say -- is a person's to merge."
 
