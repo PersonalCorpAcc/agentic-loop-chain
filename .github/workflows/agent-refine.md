@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-refine.md. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-refine.md. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   PLAN_EXPLORE_SKILL: plan-explore
@@ -42,13 +42,13 @@ env:
   REFUSAL_SIGNATURE: "insufficient_quota|billing_error|credit balance is too low|payment_required|authentication_failed|invalid_api_key|invalid api key"
   SAFE_OUTPUT_COMMENT_PREFIX: "Refinement update"
   ISSUE_CONTEXT_PATH: /tmp/gh-aw/agent/issue-context.json
-  GH_AW_ALLOWED_BOTS: "personalcorpacc-agentic-loop[bot],github-actions[bot]"
+  GH_AW_ALLOWED_BOTS: "agenticfactorylabs-loop[bot],github-actions[bot]"
   REFINE_ISSUE_PATH: /tmp/gh-aw/refine-issue.json
   REFINE_COMMENTS_PATH: /tmp/gh-aw/refine-comments.json
-  GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
-  GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_COMMITTER_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
+  GIT_AUTHOR_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_AUTHOR_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
+  GIT_COMMITTER_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_COMMITTER_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
 description: |
   Refines an issue into a user story, on a first pass or after the author has answered the
   bot's questions. Replaces .loops/recipes/refine-loop.yaml.
@@ -254,7 +254,7 @@ jobs:
           ESTIMATION_ENABLED: ${{ env.ESTIMATION_ENABLED }}
           ESTIMATION_SCALE: ${{ env.ESTIMATION_SCALE }}
           ESTIMATION_LABEL_PREFIX: ${{ env.ESTIMATION_LABEL_PREFIX }}
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
         run: bash ./.github/actions/refine/label-estimates/label-estimates.sh
       # safe_outputs writes the children with GITHUB_TOKEN, and a label applied by that token
       # raises no labeled event, so the router never sees a child and the split stalls with the
@@ -271,7 +271,7 @@ jobs:
           REFINE_LABEL: ${{ env.REFINE_LABEL }}
           REFINED_LABEL: ${{ env.REFINED_LABEL }}
           IMPLEMENT_LABEL: ${{ env.IMPLEMENT_LABEL }}
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
         run: bash ./.github/actions/refine/hand-split-children/hand-split-children.sh
       - name: Flag questions for review
         if: needs.validate_output.outputs.outcome == 'questions'

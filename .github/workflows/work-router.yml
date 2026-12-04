@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/work-router.yml. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "All Work Router"
 
 # Owns every repository automation trigger. Classifies each event into exactly one route,
@@ -396,7 +396,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           EVENT: ${{ github.event_name }}
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
         run: bash ./.github/actions/router/authorize-actor/authorize-actor.sh
       - name: Record the outcome
         if: always()
@@ -783,7 +783,7 @@ jobs:
     needs: classify
     if: >
       needs.classify.outputs.route == 'bot-approve' &&
-        (github.actor == 'app/github-actions' || github.actor == 'personalcorpacc-agentic-loop[bot]')
+        (github.actor == 'app/github-actions' || github.actor == 'agenticfactorylabs-loop[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -890,7 +890,7 @@ jobs:
           LINKED: ${{ needs.classify.outputs.linked-issue }}
           BASE_REF: ${{ needs.classify.outputs.pr-base }}
           MERGED_STAGE_LABEL: ${{ env.MERGED_STAGE_LABEL }}
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
         run: bash ./.github/actions/stages/stage-merge/find-carried-change.sh
       # A merge moves the change on: the stage it reached is recorded, and every label that
       # described it being in flight comes off. The label actions tolerate a label that is
@@ -1070,7 +1070,7 @@ jobs:
           PR: ${{ needs.classify.outputs.pr-number }}
           BASE_REF: ${{ needs.classify.outputs.pr-base }}
           ISSUE: ${{ steps.decide.outputs.issue }}
-          GIT_IDENTITY: "personalcorpacc-agentic-loop[bot]"
+          GIT_IDENTITY: "agenticfactorylabs-loop[bot]"
           TITLE_PREFIX: "[bot] "
         run: bash ./.github/actions/stages/hotfix-back/carry-hotfix-back.sh
       - name: Record the outcome
@@ -1197,7 +1197,7 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
         run: bash ./.github/actions/stages/base-churn/notify-base-churn.sh
       - name: Record the outcome
         if: always()
@@ -1324,12 +1324,12 @@ jobs:
           # FR-174).
           #
           # Bot-working reservations no run and no open pull request holds any more.
-          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+          BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             bash ./.github/actions/belt/sweeps/release-stale-reservations.sh ||
             echo "::warning::The stale reservation sweep did not finish; the sweeps below still run."
 
           # Implement work held for blockers that have all landed (feature 007 X12, FR-151).
-          BASE_BRANCH="dev" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+          BASE_BRANCH="dev" BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             BRANCH_STEM="agent/" \
             bash ./.github/actions/belt/sweeps/restart-held-for-blockers.sh ||
             echo "::warning::The held-for-blockers sweep did not finish; the sweeps below still run."
@@ -1348,7 +1348,7 @@ jobs:
           # Work a run pushed and never proposed gets its pull request, before the orphan restart
           # below would implement the issue all over again (009 FR-016).
           BRANCH_STEM="agent/" BASE_BRANCH="dev" \
-            BOT_LOGIN="personalcorpacc-agentic-loop[bot]" IMPLEMENT_LABEL="implement" \
+            BOT_LOGIN="agenticfactorylabs-loop[bot]" IMPLEMENT_LABEL="implement" \
             PR_PENDING_LABEL="pr-pending" MIN_AGE_MINUTES="90" \
             bash ./.github/actions/belt/sweeps/open-pushed-change.sh ||
             echo "::warning::The pushed-change sweep did not finish; the sweeps below still run."
@@ -1357,30 +1357,31 @@ jobs:
           # re-dispatch was lost, a run was cancelled. Read from state, not from an event, so it
           # does not depend on anything having finished (FR-132, incident I-68).
           # BASE_BRANCH: blockers land as the held-for-blockers sweep above says they do (FR-151).
-          RETRY_ATTEMPTS="5" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+          RETRY_ATTEMPTS="5" BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             BASE_BRANCH="dev" BRANCH_STEM="agent/" \
             bash ./.github/actions/belt/retry-pending/restart-orphans.sh ||
             echo "::warning::The orphan restart did not finish; the merge-gate sweep below still runs."
           # The same for refine, which had no level-triggered exit at all (FR-140).
           ROUTE=refine ROUTE_LABEL="refine" \
-            RETRY_ATTEMPTS="5" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+            RETRY_ATTEMPTS="5" BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             bash ./.github/actions/belt/retry-pending/restart-orphans.sh ||
             echo "::warning::The refine orphan restart did not finish; the merge-gate sweep below still runs."
           # The pending-PR label.s only exit is stage-merge on the close event; a lost event or a failed
           # step left the issue "in flight" for ever (FR-141).
-          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+          BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             bash ./.github/actions/belt/retry-pending/release-stale-pending.sh ||
             echo "::warning::The stale pr-pending sweep did not finish; the merge-gate sweep below still runs."
 
           # Deployments that failed, stalled, never started or do not answer: one issue per
           # environment for a person (feature 008). Installed only when the profile names one.
-          DEPLOY_ENVIRONMENTS="eval" DEPLOY_BRANCH="main" DEPLOY_STALL_MINUTES="30" DEPLOY_EXPECT_MINUTES="0" DEPLOY_HEALTH_URL="" BOT_LOGIN="personalcorpacc-agentic-loop[bot]" REVIEW_LABEL="review" bash ./.github/actions/belt/deploy-watch/deploy-watch.sh || echo "::warning::The deploy watch did not finish; the sweeps below still run."
+          DEPLOY_ENVIRONMENTS="eval" DEPLOY_BRANCH="main" DEPLOY_STALL_MINUTES="30" DEPLOY_EXPECT_MINUTES="0" DEPLOY_HEALTH_URL="" BOT_LOGIN="agenticfactorylabs-loop[bot]" REVIEW_LABEL="review" bash ./.github/actions/belt/deploy-watch/deploy-watch.sh || echo "::warning::The deploy watch did not finish; the sweeps below still run."
 
           # Dependabot's updates within the profile's scope, armed to merge once the forge's own checks
           # and rules allow (009 FR-021). Installed only when the profile turns it on.
           # A CI break that ended without its issue's pull request -- a re-run passed, another change
-          # fixed it -- closes its issue, so no agent goes on fixing what is already fixed.
-          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" bash ./.github/actions/belt/sweeps/close-recovered-ci-breaks.sh ||
+          # fixed it -- closes its issue and the App's fix opened for it, so no agent goes on fixing,
+          # and nobody reviews, what is already fixed.
+          BOT_LOGIN="agenticfactorylabs-loop[bot]" bash ./.github/actions/belt/sweeps/close-recovered-ci-breaks.sh ||
             echo "::warning::The recovered CI-break sweep did not finish; the sweeps below still run."
 
           # A synchronisation the profile lets the loop merge, clean, that the forge would not arm
@@ -1394,7 +1395,7 @@ jobs:
 
           # Approve bot pull requests' CI, hand one whose CI never came to a person, and dispatch the
           # merge gate where its verdict is due.
-          BOT_LOGIN="personalcorpacc-agentic-loop[bot]" \
+          BOT_LOGIN="agenticfactorylabs-loop[bot]" \
             CI_RERUNS="2" CI_RERUN_WHOLE_AFTER_HOURS="6" \
             RED_BASE_WAIT_HOURS="2" REVIEW_LABEL="review" \
             MERGE_METHOD="rebase" \
@@ -1410,7 +1411,7 @@ jobs:
         uses: ./.github/actions/belt/loop-digest
         with:
           github-token: ${{ steps.app-token.outputs.token }}
-          bot-login: "personalcorpacc-agentic-loop[bot]"
+          bot-login: "agenticfactorylabs-loop[bot]"
           review-label: "review"
           hold-label: "hold"
           stale-audit-label: "stale-audit"
@@ -1627,7 +1628,7 @@ jobs:
           BRANCH: ${{ github.event.inputs.base-branch || 'dev' }}
           BASE_BRANCH: "dev"
           WORK_LABEL: "implement"
-          BOT_LOGIN: "personalcorpacc-agentic-loop[bot]"
+          BOT_LOGIN: "agenticfactorylabs-loop[bot]"
           CI_RERUNS: "2"
         run: bash ./.github/actions/ci/ci-break/open-ci-fix-issue.sh
       - name: Record the outcome

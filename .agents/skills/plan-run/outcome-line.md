@@ -1,6 +1,6 @@
 # Outcome line
 
-Every run of this pipeline, in every mode, ends with exactly one machine-readable line. It is the last line printed, after the human report, so a caller can read it without parsing anything else.
+Every run of this pipeline, in every mode, ends with exactly one machine-readable line. It is the last line printed, after the human report, so a caller can read it without parsing anything else. Print it as plain text: never inside a code fence, and with nothing after it, not even a closing fence (the examples below are fenced only to show them here).
 
 ```text
 outcome=<succeeded|failed|refused> phase=<none|explore|propose|implement|verify|archive|report> change=<id|none> commits=<n> reason=<token|->
