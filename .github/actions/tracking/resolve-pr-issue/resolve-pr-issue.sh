@@ -91,7 +91,7 @@ pr_issue() {
   # The marker first. It is written by the App after the pull request exists, because the
   # framework strips every HTML comment from what the agent produces.
   body="$(printf '%s' "$pr_json" | jq -r '.body // ""')"
-  issue="$(printf '%s\n' "$body" | marker_issues | head -n1 || true)"
+  issue="$(printf '%s\n' "$body" | marker_issues | awk 'NR <= 1' || true)"
   if [ -n "$issue" ]; then
     printf '%s' "$issue"
     return 0
@@ -108,5 +108,5 @@ pr_issue() {
   # `Refs #12`, which is what this loop leaves behind when it neutralises one.
   printf '%s' "$body" |
     grep -oiE '(close[sd]?|fixe?[sd]?|resolve[sd]?|refs?)[[:space:]:]*#[0-9]+' |
-    grep -oE '[0-9]+' | head -n1 || true
+    grep -oE '[0-9]+' | awk 'NR <= 1' || true
 }

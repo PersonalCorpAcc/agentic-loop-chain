@@ -55,7 +55,7 @@ pre-agent-steps:
       set -euo pipefail
 
       if command -v rg > /dev/null 2>&1; then
-        echo "ripgrep already installed: $(rg --version | head -1)"
+        echo "ripgrep already installed: $(rg --version | awk 'NR <= 1')"
         exit 0
       fi
 

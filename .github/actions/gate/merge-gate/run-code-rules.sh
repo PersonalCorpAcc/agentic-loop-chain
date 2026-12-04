@@ -32,7 +32,7 @@ case "$status" in
   0) result=pass; findings="" ;;
   1)
     result=fail
-    findings="the repository's code rules failed on this change: $(grep -v '^[[:space:]]*$' "$log" | head -n 5 | tr '\n' ' ' | sed 's/ *$//')"
+    findings="the repository's code rules failed on this change: $(grep -v '^[[:space:]]*$' "$log" | awk 'NR <= 5' | tr '\n' ' ' | sed 's/ *$//')"
     ;;
   *)
     result=error
