@@ -33,7 +33,7 @@ behind=$(git rev-list --count "HEAD..origin/$base" 2>/dev/null || echo "unknown"
   echo "commits on the base that this branch does not have: $behind"
   if [ "$behind" != "unknown" ] && [ "$behind" != "0" ]; then
     echo "files those commits touch:"
-    git diff --name-only "HEAD...origin/$base" 2>/dev/null | head -50
+    git diff --name-only "HEAD...origin/$base" 2>/dev/null | awk 'NR <= 50'
   fi
 } > "$dir/base-state.txt"
 if [ "$CONCLUSION" = "failure" ] && [ -n "$RUN_ID" ]; then

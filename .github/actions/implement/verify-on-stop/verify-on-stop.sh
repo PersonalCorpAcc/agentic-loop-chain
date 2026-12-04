@@ -31,7 +31,7 @@ fi
 # The labelled form only when every segment carries a label: a single project's chain may
 # contain a pipe of its own.
 chains=()
-if printf '%s' "$verify" | awk -F ' [|] ' '{ for (i = 1; i <= NF; i++) if ($i !~ /^[A-Za-z0-9_.-]+: /) exit 1 }' && [[ "$verify" == *" | "* ]]; then
+if awk -F ' [|] ' '{ for (i = 1; i <= NF; i++) if ($i !~ /^[A-Za-z0-9_.-]+: /) exit 1 }' <<<"$verify" && [[ "$verify" == *" | "* ]]; then
   while IFS= read -r segment; do chains+=("${segment#*: }"); done < <(printf '%s\n' "$verify" | awk -F ' [|] ' '{ for (i = 1; i <= NF; i++) print $i }')
 else
   chains=("$verify")

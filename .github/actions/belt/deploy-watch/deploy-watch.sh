@@ -47,7 +47,7 @@ open_issue() {
   gh api "repos/$REPO/issues?state=open&per_page=100" --paginate \
     --jq "${MARKERS_JQ} .[] | select(.pull_request == null)
       | select((.user.login // \"\") == \"${loop_app}\" or (.user.login // \"\") == \"github-actions[bot]\")
-      | select((.body // \"\") | marker_has(\"deploy-break\"; \"$1\")) | .number" | head -n 1
+      | select((.body // \"\") | marker_has(\"deploy-break\"; \"$1\")) | .number" | awk 'NR <= 1'
 }
 
 IFS=',' read -r -a environments <<<"${DEPLOY_ENVIRONMENTS:-}"

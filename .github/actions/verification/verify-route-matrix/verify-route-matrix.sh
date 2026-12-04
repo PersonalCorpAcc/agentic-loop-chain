@@ -316,7 +316,7 @@ else
     "Refuse a rebase merge whose commits close the issue"; do
     # -e, because a pattern that starts with a dash is read as an option and the error
     # ("unknown option") does not mention the pattern at all.
-    condition="$(grep -A 2 -F -e "- name: ${step}" "$MERGE_GATE_WORKER_MD" | grep -m1 -E '^ +if:' || true)"
+    condition="$(grep -A 2 -F -e "- name: ${step}" "$MERGE_GATE_WORKER_MD" | grep -E '^ +if:' | awk 'NR <= 1' || true)"
     # Since FR-175 the step runs on the conclude plan's word, and the plan's script asks the
     # policy: every plan step is handed the subject's auto_merge, and the script makes nothing on
     # the way to a merge true unless the base merges unattended (checked below the loop).
@@ -705,7 +705,7 @@ for lock in "${GITHUB_DIR}/workflows"/agent-*.lock.yml; do
   # against each other rather than against a profile the matrix cannot see (FR-042).
   declared_base=""
   if [ -f "$worker" ]; then
-    declared_base="$(sed -n 's/^  BASE_BRANCH: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$worker" | head -n1)"
+    declared_base="$(sed -n 's/^  BASE_BRANCH: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$worker" | awk 'NR <= 1')"
   fi
 
   while IFS= read -r config; do
@@ -1138,7 +1138,7 @@ if [ "$ACTIVATION_OK" -eq 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1));
 # queue behind feature work into an earlier one (FR-033). Both are asserted, and so is the
 # job that resolves the base, because a key naming a job that does not exist is an empty key
 # and an empty key is the repository-wide belt again.
-BELT_KEY="$(grep -A9 '^  call-merge-gate:' "$ROUTER_YML" | grep -E '^ +group:' | head -n1)"
+BELT_KEY="$(grep -A9 '^  call-merge-gate:' "$ROUTER_YML" | grep -E '^ +group:' | awk 'NR <= 1')"
 BELT_LOCK_OK=1
 case "$BELT_KEY" in
   *"group: merge-belt-"*) ;;
@@ -1433,7 +1433,7 @@ for pair in $ROUTE_MODELS; do
   expected_model="${pair#*=}"
   [ -f "$worker" ] || continue
 
-  actual_model="$(sed -n "s/^model: //p" "$worker" | head -1)"
+  actual_model="$(sed -n "s/^model: //p" "$worker" | awk 'NR <= 1')"
   assert "${pair%%=*} runs the model the profile chose for its route" "$expected_model" "$actual_model"
 done
 
@@ -1922,6 +1922,22 @@ if [ -z "$CLOSED_ISSUE_WORKERS" ]; then
 else
   FAIL=$((FAIL + 1))
   echo "FAIL: a worker can start a model on a closed issue:${CLOSED_ISSUE_WORKERS} (009 FR-018)" >&2
+fi
+# Triage is for someone who cannot write, and never takes or closes an issue already claimed for
+# work (a person's implement or refine label, a linked pull request): it reads the claim before it
+# reserves and again before it closes a block. Membership is not asked: the workflow token cannot
+# read a private one, and an admin's request was closed for it (007 T226).
+if [ -f "${GITHUB_DIR}/workflows/agent-triage.md" ]; then
+  TRIAGE_MD="${GITHUB_DIR}/workflows/agent-triage.md"
+  AUTHORIZE_SH="${HERE}/../../router/authorize-actor/authorize-actor.sh"
+  if [ "$(grep -cF 'CLAIM_MARKER: ${{ env.PR_LINK_MARKER }}' "$TRIAGE_MD")" -ge 2 ] && \
+     grep -qF "if: needs.validate_output.outputs.outcome == 'block' && steps.claim.outputs.open == 'true'" "$TRIAGE_MD" && \
+     [ -f "$AUTHORIZE_SH" ] && ! grep -qF 'api "orgs/' "$AUTHORIZE_SH"; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: triage can take or close an issue already claimed for work, or the authorize job asks organisation membership (007 T226)" >&2
+  fi
 fi
 
 echo
