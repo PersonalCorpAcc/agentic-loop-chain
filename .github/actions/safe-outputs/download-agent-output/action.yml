@@ -40,7 +40,7 @@ runs:
         if [ -f "agent-artifact/agent_output.json" ]; then
           OUTPUT_FILE="agent-artifact/agent_output.json"
           ITEM_COUNT=$(jq '.items | length' "$OUTPUT_FILE")
-          BUNDLE_FILE=$(ls agent-artifact/aw-*.bundle 2>/dev/null | head -1 || true)
+          BUNDLE_FILE=$(ls agent-artifact/aw-*.bundle 2>/dev/null | awk 'NR <= 1' || true)
         else
           echo "::error::Artifact '$ARTIFACT_NAME' contained no agent_output.json. Nothing the agent proposed will be applied."
           exit 1

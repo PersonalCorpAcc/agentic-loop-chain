@@ -27,10 +27,10 @@ label_one() {
   local issue="$1"
   local body points
   body=$(gh issue view "$issue" --repo "$REPO" --json body --jq '.body // ""')
-  points=$(printf '%s' "$body" | grep -oE '<!-- estimate: [0-9]+ -->' | head -1 | grep -oE '[0-9]+' || true)
+  points=$(printf '%s' "$body" | grep -oE '<!-- estimate: [0-9]+ -->' | awk 'NR <= 1' | grep -oE '[0-9]+' || true)
   # The agent writes the readable line every time and the HTML marker only sometimes, so read
   # the line too rather than leaving the issue with no estimate label at all.
-  [ -n "$points" ] || points=$(printf '%s' "$body" | grep -oiE '\*\*estimate:\*\*[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+  [ -n "$points" ] || points=$(printf '%s' "$body" | grep -oiE '\*\*estimate:\*\*[[:space:]]*[0-9]+' | awk 'NR <= 1' | grep -oE '[0-9]+' || true)
   if [ -z "$points" ]; then
     echo "::warning::#$issue carries no estimate marker; no points label applied."
     return 0

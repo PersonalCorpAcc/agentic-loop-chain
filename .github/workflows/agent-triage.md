@@ -6,6 +6,10 @@ env:
   WORKING_LABEL: bot-working
   REVIEW_LABEL: review
   REFINE_LABEL: refine
+  IMPLEMENT_LABEL: implement
+  # The comment that links an issue to its pull request (implement's conclude writes it). An issue
+  # carrying it, or a work label a person applied, already has its change under way (007 T226).
+  PR_LINK_MARKER: "<!-- implement-pr:"
   TRIAGE_MARKER: "<!-- agent-triage -->"
   MAX_TRIAGE_ROUNDS: "3"
   INCOMPLETE_COMMENT: "Automated triage ended without an outcome. The triage label remains for a retry."
@@ -26,7 +30,9 @@ description: |
    enter the normal pipeline. On block, closes the issue with an explanation.
 
   Write+ users skip triage entirely — the authorize job gates on
-  is_outside_collaborator (read permission only).
+  is_outside_collaborator (read permission only). An issue already claimed for work -- a person's
+  implement or refine label, or a linked pull request -- is never triaged and never closed by it:
+  the reservation and the close both read the issue again first (007 T226).
 
   Router-only worker: triggered exclusively via workflow_call from work-router.yml.
   Contract inputs: issue-number, mode(first|retriage).
@@ -68,12 +74,18 @@ jobs:
           persist-credentials: false
       # A queued run starts long after its dispatch, and the issue may be closed by then: no model
       # is started on a closed issue, and nothing is reserved on it (feature 009 FR-018).
+      # Open and unclaimed: triage is for an issue nobody has started work on. A person's work
+      # label can land seconds after the issue opens, after the router sent it here (007 T226).
       - name: Require the issue to be open
         id: open
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ inputs.issue-number }}
+          CLAIM_LABELS: |-
+            ${{ env.IMPLEMENT_LABEL }}
+            ${{ env.REFINE_LABEL }}
+          CLAIM_MARKER: ${{ env.PR_LINK_MARKER }}
         run: bash ./.github/actions/forge/require-open-issue/require-open-issue.sh
       - name: Record that a closed issue was left alone
         if: steps.open.outputs.open != 'true'
@@ -83,7 +95,7 @@ jobs:
           reason: no-eligible-change
           route: triage
           subject: "#${{ inputs.issue-number }}"
-          detail: "The issue is not open, or its state could not be read, so no agent was started on it."
+          detail: "${{ steps.open.outputs.state == 'OPEN' && format('The issue is already claimed for work ({0}), so triage left it alone.', steps.open.outputs.claimed) || 'The issue is not open, or its state could not be read, so no agent was started on it.' }}"
       - name: Create bot token
         if: steps.open.outputs.open == 'true'
         id: app-token
@@ -213,8 +225,22 @@ jobs:
             ${{ env.TRIAGE_LABEL }}
             ${{ env.WORKING_LABEL }}
             ${{ env.REVIEW_LABEL }}
-      - name: Close blocked issue
+      # A block closes the issue only if nobody claimed it for work while the agent ran: a person's
+      # implement label, or a pull request linked to it, outranks triage's verdict (007 T226).
+      - name: Check the blocked issue is still unclaimed
+        id: claim
         if: needs.validate_output.outputs.outcome == 'block'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
+          CLAIM_LABELS: |-
+            ${{ env.IMPLEMENT_LABEL }}
+            ${{ env.REFINE_LABEL }}
+          CLAIM_MARKER: ${{ env.PR_LINK_MARKER }}
+        run: bash ./.github/actions/forge/require-open-issue/require-open-issue.sh
+      - name: Close blocked issue
+        if: needs.validate_output.outputs.outcome == 'block' && steps.claim.outputs.open == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           ISSUE_NUMBER: ${{ inputs.issue-number }}
@@ -253,7 +279,7 @@ jobs:
           reason: ${{ steps.app-token.outcome == 'failure' && 'credential-refused' || steps.apply.outcome == 'failure' && 'review-requested' || job.status == 'success' && 'acted' || 'invalid-input' }}
           route: triage
           subject: ${{ format('#{0}', inputs.issue-number) }}
-          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.apply.outcome == 'failure' && 'The triage could not be applied (the apply step says why); the issue carries the review label for a person.' || job.status == 'success' && 'The issue was triaged and its labels moved on.' || 'The triage conclusion did not finish; the step log says where it stopped.' }}"
+          detail: "${{ steps.app-token.outcome == 'failure' && 'The App token step failed: the App is not installed on this repository, or its ID or private-key secret is missing or wrong, so nothing after it ran.' || steps.apply.outcome == 'failure' && 'The triage could not be applied (the apply step says why); the issue carries the review label for a person.' || steps.claim.outputs.open == 'false' && format('Triage blocked the issue, but it is claimed for work ({0}) or no longer open, so it was not closed.', steps.claim.outputs.claimed || steps.claim.outputs.state) || job.status == 'success' && 'The issue was triaged and its labels moved on.' || 'The triage conclusion did not finish; the step log says where it stopped.' }}"
   incomplete:
     needs: [activation, agent, safe_outputs, validate_output, reserve]
     if: >
@@ -490,7 +516,7 @@ timeout-minutes: 30
 ```mermaid
 flowchart TD
     triStart{"Work Router<br/>triage route"} --> triPick
-    triPick{"Issue opened by<br/>outside collaborator?"} -->|yes| triReserve
+    triPick{"Issue opened by<br/>outside collaborator,<br/>open and unclaimed?"} -->|yes| triReserve
     triPick -.->|no| triIdle
     triReserve("Reserve<br/>bot-working + triage") --> triFacts
     triFacts("Facts<br/>Issue, comments, open issues to disk") --> triAgent
@@ -499,12 +525,15 @@ flowchart TD
     triValidate -.->|no| triIncomplete
     triOutcome["Verdict"] -->|pass| triPass
     triOutcome -->|needs-info| triReview
-    triOutcome -->|block| triBlocked
+    triOutcome -->|block| triClaim
+    triClaim{"Still unclaimed?"} -->|yes| triBlocked
+    triClaim -.->|no| triLeft
     triPass(("Passed<br/>refine added, triage removed"))
     triReview(("Needs info<br/>review added, bot-working removed"))
     triReview -->|author or write+ replies<br/>via Work Router| triStart
     triBlocked(("Blocked<br/>issue closed, triage removed"))
-    triIdle(("Idle<br/>Write+ user, skipped"))
+    triIdle(("Idle<br/>Write+ user or claimed, skipped"))
+    triLeft(("Left open<br/>a person's work outranks the block"))
     triIncomplete(("Incomplete<br/>review added, retry"))
 
     classDef start fill:#ffffff,stroke:#172033,stroke-width:2px,color:#172033
@@ -516,8 +545,8 @@ flowchart TD
 
     class triStart start
     class triReserve,triFacts,triAgent,triValidate action
-    class triPick,triOutcome decision
-    class triIdle idle
+    class triPick,triOutcome,triClaim decision
+    class triIdle,triLeft idle
     class triIncomplete failure
     class triPass,triReview,triBlocked success
 ```

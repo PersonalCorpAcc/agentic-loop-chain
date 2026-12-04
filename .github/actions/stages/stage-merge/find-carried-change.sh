@@ -61,7 +61,7 @@ fi
 } >> "$GITHUB_OUTPUT"
 
 issue="${LINKED:-}"
-[ -n "$issue" ] || issue="$(printf '%s' "$issues" | head -n1)"
+[ -n "$issue" ] || issue="$(printf '%s' "$issues" | awk 'NR <= 1')"
 echo "issue=${issue}" >> "$GITHUB_OUTPUT"
 echo "issue_count=$(printf '%s\n' "$issues" | grep -c '[0-9]' || true)" >> "$GITHUB_OUTPUT"
 
@@ -69,7 +69,7 @@ echo "issue_count=$(printf '%s\n' "$issues" | grep -c '[0-9]' || true)" >> "$GIT
 # unmerged close apart: a promotion that was rejected is a hold on the change, and a first-stage
 # pull request that was closed is just a release.
 promotion="$(gh pr view "$PR" --repo "$REPO" --json body --jq '.body // ""' |
-  grep -oE '<!-- promotion-pr: [^:]+: [0-9]+ -->' | head -n1 || true)"
+  grep -oE '<!-- promotion-pr: [^:]+: [0-9]+ -->' | awk 'NR <= 1' || true)"
 echo "promotion=${promotion:+true}" >> "$GITHUB_OUTPUT"
 
 # `merged-{stage}` with the stage filled in. Built here because the expression language has no
