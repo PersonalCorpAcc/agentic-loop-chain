@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-implement.md. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   VERIFY_COMMANDS: "pnpm install --frozen-lockfile && pnpm run build && pnpm run test"
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
@@ -18,10 +18,10 @@ env:
   PR_PENDING_LABEL: pr-pending
   HOLD_LABEL: hold
   ROLLBACK_LABEL: rollback
-  GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
-  GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_COMMITTER_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
+  GIT_AUTHOR_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_AUTHOR_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
+  GIT_COMMITTER_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_COMMITTER_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
   IMPLEMENT_MARKER: "<!-- agent-implement -->"
   # A stop the agent reports in these words is the sandbox's network, not the work: it is retried
   # as an outage, not handed to a person (009 FR-010). Empty treats every stop as a decision.
@@ -57,7 +57,7 @@ env:
   # `identity-missing` before it writes anything, and the run costs a runner and produces
   # nothing (004 FR-009, 004 research R1). `Name <email>`, carrying the same identity as
   # the GIT_AUTHOR_ values above, because one commit cannot have two authors.
-  KIT_GIT_IDENTITY: "personalcorpacc-agentic-loop[bot] <personalcorpacc-agentic-loop[bot]@users.noreply.github.com>"
+  KIT_GIT_IDENTITY: "agenticfactorylabs-loop[bot] <agenticfactorylabs-loop[bot]@users.noreply.github.com>"
   # The branch a pull request opens against, which under a chain is not the branch the
   # work was cut from. Projected, and a token so that a profile that cannot fill it fails
   # the install rather than shipping the word "main" to somebody else (FR-025).
@@ -65,7 +65,7 @@ env:
   # The branch the work is cut from. Equal to the base under trunk, and a different
   # branch under a chain, which is what the base-rewrite check turns on (FR-061).
   BRANCH_POINT: "dev"
-  GH_AW_ALLOWED_BOTS: "personalcorpacc-agentic-loop[bot],github-actions[bot]"
+  GH_AW_ALLOWED_BOTS: "agenticfactorylabs-loop[bot],github-actions[bot]"
 description: |
   Implements an issue and opens a pull request. Stops there: the merge decision belongs to
   `agent-merge-gate.md`, which runs once CI has reported. Replaces the `impl-*` chain in
@@ -153,7 +153,7 @@ jobs:
         with:
           token: ${{ github.token }}
           issue-number: ${{ inputs.issue-number }}
-          bot-login: personalcorpacc-agentic-loop[bot]
+          bot-login: agenticfactorylabs-loop[bot]
       - name: Stop if this issue already has an open pull request
         id: duplicate
         if: steps.check.outputs.eligible == 'true'

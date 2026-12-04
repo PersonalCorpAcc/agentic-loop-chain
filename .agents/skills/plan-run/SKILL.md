@@ -7,6 +7,8 @@ metadata:
   command-arguments: "true"
 ---
 
+**First, before reading another file or running git:** if the input does not start with a mode token (`unattended`, `pr`, `push`) and `CI` or `GITHUB_ACTIONS` is truthy, run no git command at all, not even to look, and refuse as [output mode](output-mode.md) says (`reason=mode-refused`).
+
 Run the full OpenSpec lifecycle without human interaction. This skill owns phase order, cross-phase gates, commits, and output. Each phase skill owns its procedure.
 
 Keep this checklist visible:

@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-audit.md. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   REPO_AUDIT_SKILL: repo-audit
@@ -10,10 +10,10 @@ env:
   # 0 is off, the default: the report holds five to seven findings, as it always has.
   ISSUE_MAX_BYTES: "0"
   ISSUE_MAX_WORK_UNITS: "0"
-  GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
-  GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_COMMITTER_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
+  GIT_AUTHOR_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_AUTHOR_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
+  GIT_COMMITTER_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_COMMITTER_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
 description: |
   Read-only repository audit. Finds 5-7 problems, scores each 1-10, files a single issue
   with all findings listed and the top 3 refined as actionable user stories. The issue is
