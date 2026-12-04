@@ -1,5 +1,5 @@
 ---
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/workflows/agent-triage.md. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 env:
   REPO_RULES: "Install with the lockfile frozen; an install that resolves a different tree is not reproducing the change under review. Run scripts through pnpm rather than npx, or a second package manager's lockfile appears in the diff."
   TRIAGE_LABEL: triage
@@ -16,11 +16,11 @@ env:
   SAFE_OUTPUT_COMMENT_PREFIX: "Triage assessment"
   ISSUE_CONTEXT_PATH: /tmp/gh-aw/agent/issue-context.json
   OPEN_ISSUES_PATH: /tmp/gh-aw/agent/open-issues.json
-  GH_AW_ALLOWED_BOTS: "personalcorpacc-agentic-loop[bot],github-actions[bot]"
-  GIT_AUTHOR_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_AUTHOR_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
-  GIT_COMMITTER_NAME: "personalcorpacc-agentic-loop[bot]"
-  GIT_COMMITTER_EMAIL: "personalcorpacc-agentic-loop[bot]@users.noreply.github.com"
+  GH_AW_ALLOWED_BOTS: "agenticfactorylabs-loop[bot],github-actions[bot]"
+  GIT_AUTHOR_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_AUTHOR_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
+  GIT_COMMITTER_NAME: "agenticfactorylabs-loop[bot]"
+  GIT_COMMITTER_EMAIL: "agenticfactorylabs-loop[bot]@users.noreply.github.com"
 description: |
   Triages issues opened by outside collaborators (read-permission users). Runs 10
   structured checks: template completeness, security risk, change size, danger level,

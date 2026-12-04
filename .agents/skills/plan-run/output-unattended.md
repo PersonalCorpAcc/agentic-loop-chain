@@ -40,7 +40,10 @@ Archived: yes | no
 Archive path: {path or none}
 Output mode: unattended
 Caller's gate: confirm no active change remains; run lint and type checks before any later git operation
-outcome=succeeded phase=report change={change-id} commits={n} reason=-
 ```
+
+Then, after the report and outside any code fence, the outcome line as plain text and the last thing printed:
+
+outcome=succeeded phase=report change={change-id} commits={n} reason=-
 
 On failure the report is the one the failure policy describes, and the outcome line carries `failed` with the phase and reason.

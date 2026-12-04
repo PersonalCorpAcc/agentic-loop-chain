@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/implement/recover-stale-patch/recover-stale-patch.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Publishes implement's change, with the App, from its conclude job (007 T215, FR-130). Implement is
 # staged, as apply-review and the merge gate are: gh-aw only previews the agent's

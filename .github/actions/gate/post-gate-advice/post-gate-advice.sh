@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/post-gate-advice/post-gate-advice.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/gate/post-gate-advice/post-gate-advice.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The merge gate's one write in shadow mode (feature 007 X11, FR-027). On a pull request a person
 # opened, the gate assesses and advises: one comment on the pull request carrying the verdict in
