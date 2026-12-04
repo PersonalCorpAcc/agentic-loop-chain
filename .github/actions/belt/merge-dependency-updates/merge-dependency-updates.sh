@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/merge-dependency-updates/merge-dependency-updates.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/merge-dependency-updates/merge-dependency-updates.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Dependency updates nobody has to merge by hand (feature 009 FR-021). The belt arms the forge's
 # own auto-merge, with the profile's merge method, on a Dependabot pull request that qualifies;

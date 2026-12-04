@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/safe-outputs/apply-agent-output/action.yml. Profile digest: 2468b111b54f. Update with software-factory update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/safe-outputs/apply-agent-output/action.yml. Profile digest: 304e4188ca5b. Update with software-factory update --force; consumer edits may be overwritten.
 name: Apply agent output
 description: Download the agent artifact, push its bundle when asked and post its comments, so every worker concludes the same way. Labels, issue creation, closing and merging are the workflow's own deterministic steps, never the agent's (the steps that applied them were reachable by no caller, and were removed on 01/12/2026).
 inputs:
