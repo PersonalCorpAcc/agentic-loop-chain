@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/close-recovered-ci-breaks.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/belt/sweeps/close-recovered-ci-breaks.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # The belt's sweep for CI breaks that are over: an open ci-break issue whose branch has passed CI
 # since the run it was opened for. Nothing closed one before: the issue's own pull request closes
@@ -13,6 +13,8 @@
 #
 # Reads: REPO, GH_TOKEN, BOT_LOGIN. Prints one line per issue it closed.
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../../lib/markers/markers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/markers/markers.sh"
 
 MARKER="<!-- ci-break -->"
 # GitHub's word for an issue closed because it is done (a variable, so the outcome-reason scan
@@ -66,4 +68,22 @@ gh api "repos/${REPO}/issues?state=open&per_page=100" --paginate \
       -f body="CI on \`${head_branch}\` passed in [run ${latest_id}](${latest_url}) after the break this issue was opened for (run ${run_id}), so there is nothing left to fix. Closing; reopen it if the branch breaks the same way again." >/dev/null
     gh api --method PATCH "repos/${REPO}/issues/${issue}" -f state=closed -f "state_reason=${CLOSED_AS}" >/dev/null
     echo "Closed #${issue}: CI on ${head_branch} passed in run ${latest_id}."
+
+    # Its fix, when an agent opened one: the App's open pull request the issue names
+    # (implement-pr) and that names the issue back (implement-issue). Left open, it waits for a
+    # review of a fix nobody needs, and could still be merged (an eval repository,
+    # 04/12/2026). Closed with the reason; its branch is kept.
+    fixes="$(gh api "repos/${REPO}/issues/${issue}/comments?per_page=100" --paginate \
+      --jq "${MARKERS_JQ} .[] | select((.user.login // \"\") == \"${BOT_LOGIN:-}\") | (.body // \"\") | marker_values(\"implement-pr\")" 2>/dev/null || true)"
+    for pr in $fixes; do
+      pr="${pr%$'\r'}"
+      view="$(gh api "repos/${REPO}/pulls/${pr}" \
+        --jq "${MARKERS_JQ} [.state, (.user.login // \"\"), ((.body // \"\") | marker_has(\"implement-issue\"; \"${issue}\"))] | @tsv" 2>/dev/null)" || continue
+      IFS=$'\t' read -r pr_state pr_author pr_names <<<"${view%$'\r'}"
+      [ "$pr_state" = open ] && [ "$pr_author" = "${BOT_LOGIN:-}" ] && [ "$pr_names" = true ] || continue
+      gh api "repos/${REPO}/issues/${pr}/comments" \
+        -f body="#${issue} is closed: CI on \`${head_branch}\` passed in [run ${latest_id}](${latest_url}) without this change, so there is nothing left for it to fix. Closing it; the branch is kept." >/dev/null
+      gh api --method PATCH "repos/${REPO}/pulls/${pr}" -f state=closed >/dev/null
+      echo "Closed #${pr}: the fix for #${issue}, which has nothing left to fix."
+    done
   done

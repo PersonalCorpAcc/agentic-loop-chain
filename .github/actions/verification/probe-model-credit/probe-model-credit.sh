@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/probe-model-credit/probe-model-credit.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/probe-model-credit/probe-model-credit.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # Will the account behind the model credential pay for a run? Spends one token to ask
 # (FR-087): a key with no credit answers every read-only endpoint happily and refuses only at

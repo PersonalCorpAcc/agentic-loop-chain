@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/ci/ci-break/open-ci-fix-issue.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/ci/ci-break/open-ci-fix-issue.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 #
 # CI failed where no agent's own pull request will fix it: on a push to a stage branch, or on a
 # promotion or back-propagation pull request, which is a snapshot and is not changed in place.

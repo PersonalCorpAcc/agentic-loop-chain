@@ -26,8 +26,8 @@ llm:
   secret: ANTHROPIC_API_KEY
 
 bot:
-  appLogin: personalcorpacc-agentic-loop[bot]
-  gitIdentity: personalcorpacc-agentic-loop[bot]
+  appLogin: "agenticfactorylabs-loop[bot]"
+  gitIdentity: "agenticfactorylabs-loop[bot]"
   appIdSecret: BOT_APP_ID
   keySecret: BOT_PRIVATE_KEY
 
