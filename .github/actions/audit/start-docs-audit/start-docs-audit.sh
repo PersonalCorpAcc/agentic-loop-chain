@@ -42,7 +42,7 @@ fi
 runs="$(gh api --paginate "repos/$REPO/actions/workflows/work-router.yml/runs?event=workflow_dispatch&created=%3E%3D${since}&per_page=100" \
   --jq ".workflow_runs[] | select(.display_title == \"$title\") | .created_at" 2>/dev/null || true)"
 if [ -n "$runs" ]; then
-  finish no-action docs-audit-not-due "A documentation audit started at $(printf '%s\n' "$runs" | head -n 1), within ${every} days; not due."
+  finish no-action docs-audit-not-due "A documentation audit started at $(printf '%s\n' "$runs" | awk 'NR <= 1'), within ${every} days; not due."
 fi
 
 if dispatch_route docs-audit "trigger-kind=scheduled"; then

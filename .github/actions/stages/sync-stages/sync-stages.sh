@@ -162,7 +162,7 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   mapfile -t candidates < <(
     git log --no-merges --reverse --format=%H \
       "refs/remotes/origin/${earlier}..refs/remotes/origin/${later}" 2>/dev/null |
-      head -n "${HISTORY_LIMIT:-200}"
+      awk -v limit="${HISTORY_LIMIT:-200}" 'NR <= limit'
   )
   if [ "${#candidates[@]}" -eq 0 ]; then
     note "${earlier} already has every commit ${later} does."
@@ -240,7 +240,7 @@ for (( index=${#stages[@]} - 1; index > 0; index-- )); do
   # commit is one GitHub will not offer "rebase and merge" for.
   merge_message="sync: carry ${later} into ${earlier}"
   if ! git merge --no-ff -m "$merge_message" "refs/remotes/origin/${later}" >/dev/null 2>&1; then
-    conflict_files="$(git diff --name-only --diff-filter=U 2>/dev/null | head -n 20 | tr '\n' ' ')"
+    conflict_files="$(git diff --name-only --diff-filter=U 2>/dev/null | awk 'NR <= 20' | tr '\n' ' ')"
     git merge --abort >/dev/null 2>&1 || true
     # Nothing has been pushed: the branch exists in this checkout only, and both stages are
     # exactly as they were. No agent is asked to resolve it, for the same reason promotion

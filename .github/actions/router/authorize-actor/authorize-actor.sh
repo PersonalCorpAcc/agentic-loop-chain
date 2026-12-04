@@ -7,12 +7,16 @@
 #
 #   no human actor (schedule, workflow_run, workflow_dispatch)   trusted
 #   the workflow token's bot, or the profile's App               trusted
-#   write, maintain or admin, and an organisation member         trusted
-#   write, maintain or admin, not a member                       trusted, outside collaborator
+#   write, maintain or admin                                     trusted
 #   read                                                         not trusted, outside collaborator
 #   anything else, or a permission that cannot be read           not trusted
 #
-# An outside collaborator is what the triage route is for.
+# An outside collaborator -- someone who cannot write here -- is what the triage route is for. A
+# person who can write could label the issue for work themselves, so triaging their issue guards
+# nothing, and it closed an organisation admin's code-level request on an eval repository
+# (03/12/2026, 007 T226). Organisation membership is not asked: the workflow token cannot read a
+# private membership (`orgs/<org>/members/<login>` answers no for it), so every member who keeps
+# membership private read as an outsider, admins included.
 #
 # Environment: GH_TOKEN, ACTOR, EVENT, BOT_LOGIN (the profile's App login), GITHUB_REPOSITORY,
 # GITHUB_OUTPUT.
@@ -46,23 +50,10 @@ fi
 permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" \
   --jq '.permission' 2>/dev/null || echo "none")
 
-# Outside collaborators can have write or maintain permission on a repository without being
-# organisation members, and a non-member with write access is still outside.
-org=$(echo "$GITHUB_REPOSITORY" | cut -d/ -f1)
-is_member=false
-if gh api "orgs/$org/members/$ACTOR" >/dev/null 2>&1; then
-  is_member=true
-fi
-
 case "$permission" in
   admin | maintain | write)
-    if [ "$is_member" = "true" ]; then
-      verdict true false
-      echo "::notice::$ACTOR has $permission permission and is an org member."
-    else
-      verdict true true
-      echo "::notice::$ACTOR has $permission permission but is NOT an org member (outside collaborator). Triage route eligible."
-    fi
+    verdict true false
+    echo "::notice::$ACTOR has $permission permission. No triage: they can label work themselves."
     ;;
   read)
     verdict false true

@@ -37,7 +37,7 @@ elif [ -n "${RESOLVED_ISSUE:-}" ]; then
 else
   issue=$(printf '%s' "$pr" | jq -r '.body // ""' \
             | grep -oiE '(close[sd]?|fixe?[sd]?|resolve[sd]?) +#[0-9]+' \
-            | grep -oE '[0-9]+' | head -n 1 || true)
+            | grep -oE '[0-9]+' | awk 'NR <= 1' || true)
 fi
 
 # Unresolved review threads, from the API rather than from the model's reading of it. The

@@ -84,7 +84,7 @@ if [ -z "$source" ]; then
         line="$(printf '%s' "$log" | grep -oE "$PATTERN" | tail -n 1 || true)"
         break
       fi
-      echo "attempt ${attempt}: the agent job's log is not readable yet: $(printf '%s' "$log" | head -n 1)"
+      echo "attempt ${attempt}: the agent job's log is not readable yet: $(printf '%s' "$log" | awk 'NR <= 1')"
       [ "$attempt" -lt "$attempts" ] && sleep "${LOG_RETRY_SECONDS:-15}"
     done
   else

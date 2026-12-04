@@ -50,8 +50,8 @@ if [ -z "$item" ]; then
   finish none
 fi
 
-bundle="$(find "${PATCH_DIR:-agent-artifact}" -type f -name 'aw-*.bundle' 2>/dev/null | sort | head -n 1)"
-patch="$(find "${PATCH_DIR:-agent-artifact}" -type f -name 'aw-*.patch' -size +0 2>/dev/null | sort | head -n 1)"
+bundle="$(find "${PATCH_DIR:-agent-artifact}" -type f -name 'aw-*.bundle' 2>/dev/null | sort | awk 'NR <= 1')"
+patch="$(find "${PATCH_DIR:-agent-artifact}" -type f -name 'aw-*.patch' -size +0 2>/dev/null | sort | awk 'NR <= 1')"
 [ -n "$bundle" ] || [ -n "$patch" ] ||
   refuse "#${ISSUE_NUMBER}: the agent asked for a pull request and its run's artefact holds no change (no aw-*.bundle, no aw-*.patch). Nothing was published."
 

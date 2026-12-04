@@ -38,7 +38,7 @@ else
   echo "armed=false" >> "$GITHUB_OUTPUT"
   {
     echo 'arm_error<<GHAWEOF'
-    printf '%s\n' "$armed" | head -n 3
+    printf '%s\n' "$armed" | awk 'NR <= 3'
     echo GHAWEOF
   } >> "$GITHUB_OUTPUT"
   echo "::warning::PR #${PR}: auto-merge could not be armed. ${armed}"
