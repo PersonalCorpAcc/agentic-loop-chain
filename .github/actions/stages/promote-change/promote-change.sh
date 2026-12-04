@@ -242,11 +242,16 @@ was_rolled_back() {
   return 1
 }
 
+# Whether an open issue carries a signal label (hold, rollback, hotfix). Every caller asks about a
+# signal, and a closed issue's labels are history, not a signal: its work is finished and nobody is
+# watching it to clear one. Two closed issues still carrying `hold` from an old conflict froze every
+# promotion out of a stage on an eval repository (03/12/2026, 007 T227). One read answers both.
 has_label() {
-  local issue="$1" name="$2"
+  local issue="$1" name="$2" labels
   [ -n "$name" ] || return 1
-  gh issue view "$issue" --repo "$REPO" --json labels --jq '[.labels[].name]' 2>/dev/null |
-    jq -e --arg name "$name" 'index($name)' >/dev/null 2>&1
+  labels="$(gh issue view "$issue" --repo "$REPO" --json state,labels \
+    --jq 'if .state == "CLOSED" then [] else [.labels[].name] end' 2>/dev/null)" || return 1
+  jq -e --arg name "$name" 'index($name)' >/dev/null 2>&1 <<<"$labels"
 }
 
 # Adds a label through the REST endpoint, which creates a label the repository does not have
@@ -431,7 +436,7 @@ promote_by_snapshot() {
       fi
       superseding="$open_promotion"
       superseded_sha="$(gh pr view "$open_promotion" --repo "$REPO" --json body --jq '.body // ""' |
-        sed -n "s/.*<!-- promotion-snapshot: ${next}: \([0-9a-f]*\) -->.*/\1/p" | head -n 1)"
+        sed -n "s/.*<!-- promotion-snapshot: ${next}: \([0-9a-f]*\) -->.*/\1/p" | awk 'NR <= 1')"
       note "Promotion pull request #${open_promotion} into ${next} failed CI; a newer snapshot of ${previous} replaces it (FR-153)."
     fi
 
@@ -932,7 +937,7 @@ for index in "${!stages[@]}"; do
       done
       [ "$seen" = true ] || outstanding+=("- \`$(git log -1 --format=%h "$other")\` $(git log -1 --format=%s "$other")")
     done < <(git log --no-merges --reverse --format=%H \
-      "refs/remotes/origin/${next}..refs/remotes/origin/${previous}" 2>/dev/null | head -n 20)
+      "refs/remotes/origin/${next}..refs/remotes/origin/${previous}" 2>/dev/null | awk 'NR <= 20')
 
     # Asked before "is there anything left to carry", because a change that was reverted on
     # the previous stage after an earlier promotion must stop travelling too: labelling it
@@ -985,7 +990,7 @@ for index in "${!stages[@]}"; do
       # throws the answer away. A hand-off that says only "it conflicts" leaves the person
       # to find out where, which is the whole of the work.
       conflict_sha="$sha"
-      conflict_files="$(git diff --name-only --diff-filter=U 2>/dev/null | head -n 20 | tr '\n' ' ')"
+      conflict_files="$(git diff --name-only --diff-filter=U 2>/dev/null | awk 'NR <= 20' | tr '\n' ' ')"
       git cherry-pick --abort >/dev/null 2>&1 || true
       picked=false
       break

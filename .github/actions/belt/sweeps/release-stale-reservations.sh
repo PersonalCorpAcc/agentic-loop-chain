@@ -51,7 +51,7 @@ gh issue list --repo "$REPO" --label "$WORKING_LABEL" --state open --limit 100 \
     if ! linked_pr=$(GITHUB_OUTPUT=/dev/stdout GH_TOKEN="$GH_TOKEN" REPO="$REPO" ISSUE_NUMBER="$issue" \
       BOT_LOGIN="$BOT_LOGIN" \
       bash "$here/../../tracking/resolve-change-linkage/resolve-change-linkage.sh" 2>/dev/null |
-      sed -n 's/^pr=//p' | head -1); then
+      sed -n 's/^pr=//p' | awk 'NR <= 1'); then
       echo "::warning::Could not read #$issue's linkage; keeping its reservation until the next sweep."
       continue
     fi

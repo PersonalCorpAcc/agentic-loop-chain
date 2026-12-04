@@ -29,7 +29,7 @@ while IFS= read -r issue; do
 
   # A failed lookup leaves the label: it is only released on an answer.
   if ! pr="$(GITHUB_OUTPUT=/dev/stdout GH_TOKEN="${GH_TOKEN:-}" REPO="$REPO" ISSUE_NUMBER="$issue" BOT_LOGIN="${BOT_LOGIN:-}" \
-    bash "$linkage" 2>/dev/null | sed -n 's/^pr=//p' | head -1)"; then
+    bash "$linkage" 2>/dev/null | sed -n 's/^pr=//p' | awk 'NR <= 1')"; then
     echo "::warning::Could not read #$issue's linkage; leaving ${PR_PENDING_LABEL} until the next sweep."
     continue
   fi

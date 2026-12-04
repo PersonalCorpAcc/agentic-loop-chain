@@ -11,7 +11,7 @@
 # message would call two different fixes with the same subject the same commit (FR-032).
 patch_ids_of() {
   local ref="$1" limit="$2" sha
-  git log --format=%H "$ref" 2>/dev/null | head -n "$limit" | while read -r sha; do
+  git log -n "$limit" --format=%H "$ref" 2>/dev/null | while read -r sha; do
     git show "$sha" 2>/dev/null | git patch-id --stable 2>/dev/null | cut -d' ' -f1
   done
 }

@@ -75,9 +75,9 @@ failed_jobs="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" \
 # of the failed steps when it annotated nothing. Without colour codes or timestamps, and capped.
 log="$(gh run view "$RUN_ID" --repo "$REPO" --log-failed 2>/dev/null || true)"
 clean="$(printf '%s\n' "$log" | cut -f3- | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z ?//')"
-excerpt="$(printf '%s\n' "$clean" | grep -F '##[error]' | sed 's/.*##\[error\]//' | head -n 40 || true)"
+excerpt="$(printf '%s\n' "$clean" | grep -F '##[error]' | sed 's/.*##\[error\]//' | awk 'NR <= 40' || true)"
 [ -n "$excerpt" ] || excerpt="$(printf '%s\n' "$clean" | tail -n 40)"
-excerpt="$(printf '%s' "$excerpt" | head -c "${MAX_LOG:-6000}")"
+excerpt="$(printf '%s' "$excerpt" | { head -c "${MAX_LOG:-6000}"; cat >/dev/null; })"
 [ -n "$excerpt" ] || excerpt="(CI produced no log this job could read; see the run.)"
 
 # A failure the code did not cause: the forge's rate limit, a download that timed out, a registry
@@ -86,7 +86,7 @@ excerpt="$(printf '%s' "$excerpt" | head -c "${MAX_LOG:-6000}")"
 # jobs instead, a bounded number of times; a run that fails the same way again gets its issue.
 TRANSIENT='API rate limit exceeded|secondary rate limit|HTTP 429|429 Too Many Requests|failed to download import|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Could not resolve host|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out|TLS handshake timeout|socket hang up'
 if [ "${run_attempt:-1}" -le "${CI_RERUNS:-2}" ] && printf '%s\n' "$clean" | grep -Eic "$TRANSIENT" >/dev/null; then
-  cause="$(printf '%s\n' "$clean" | grep -Eio "$TRANSIENT" | head -n 1)"
+  cause="$(printf '%s\n' "$clean" | grep -Eio "$TRANSIENT" | awk 'NR <= 1')"
   if gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs" >/dev/null 2>&1; then
     finish acted ci-transient-rerun "" "Run ${RUN_ID} failed on '${cause}', which no change fixes; re-ran its failed jobs (attempt ${run_attempt:-1})."
   fi
