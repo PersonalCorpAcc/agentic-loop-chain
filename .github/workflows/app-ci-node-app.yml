@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/templates/ci/app-ci-node-app.yml. Profile digest: 2468b111b54f. Template digest: 9fc9204ed1a4. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/templates/ci/app-ci-node-app.yml. Profile digest: 304e4188ca5b. Template digest: 9fc9204ed1a4. Update with `software-factory update --force`; consumer edits may be overwritten.
 name: "CI"
 
 # A single Node application: install, lint, build, test. The other node template

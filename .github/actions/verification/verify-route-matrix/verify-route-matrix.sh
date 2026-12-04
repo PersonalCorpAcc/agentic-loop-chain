@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 2468b111b54f. Update with `software-factory update --force`; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/verification/verify-route-matrix/verify-route-matrix.sh. Profile digest: 304e4188ca5b. Update with `software-factory update --force`; consumer edits may be overwritten.
 # Exercise the router's real classifier. This sources classify-route.sh rather than
 # restating it, so a change to the route table cannot pass here by being copied twice.
 #
@@ -90,11 +90,11 @@ echo "── Label events ──────────────────
 assert_route "human refine label waits for authorization" none \
   EVENT=issues ACTION=labeled LABEL=refine ACTOR=maintainer EVENT_ISSUE_NUMBER=42
 assert_route "bot refine label routes to refine" refine \
-  EVENT=issues ACTION=labeled LABEL=refine ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42
+  EVENT=issues ACTION=labeled LABEL=refine ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42
 assert_route "human implement label waits for authorization" none \
   EVENT=issues ACTION=labeled LABEL=implement ACTOR=maintainer EVENT_ISSUE_NUMBER=42
 assert_route "bot implement label routes to implement" implement \
-  EVENT=issues ACTION=labeled LABEL=implement ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42
+  EVENT=issues ACTION=labeled LABEL=implement ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42
 assert_route "human feature label waits for authorization" none \
   EVENT=issues ACTION=labeled LABEL=feature ACTOR=maintainer EVENT_ISSUE_NUMBER=350
 assert_route "unrelated label routes nowhere" none \
@@ -108,11 +108,11 @@ assert_route "issue opened with implement label skips triage" none \
 assert_route "a human triage label routes to triage" triage \
   EVENT=issues ACTION=labeled LABEL=triage ACTOR=maintainer EVENT_ISSUE_NUMBER=42
 assert_route "a bot triage label routes nowhere" none \
-  EVENT=issues ACTION=labeled LABEL=triage ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42
+  EVENT=issues ACTION=labeled LABEL=triage ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42
 assert_route "implement + bot-working without feature routes to implement" implement \
   EVENT=issues ACTION=labeled LABEL=bot-working 'ISSUE_LABELS=["implement","bot-working"]' EVENT_ISSUE_NUMBER=300
 assert "refine label starts a first pass" first \
-  "$(route_field refine-mode EVENT=issues ACTION=labeled LABEL=refine ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42)"
+  "$(route_field refine-mode EVENT=issues ACTION=labeled LABEL=refine ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42)"
 
 echo "── Comment events ────────────────────────────────────────────────────────"
 assert_route "a comment on a pull request routes to apply-review" apply-review \
@@ -1000,7 +1000,7 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
     assert_route "a person's push to stage '${stage}' whose CI failed still routes to base-churn" base-churn \
       EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=octocat RUN_CONCLUSION=failure RUN_ID=91
     assert_route "the App's own push to stage '${stage}' is not base churn" none \
-      EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=personalcorpacc-agentic-loop[bot] RUN_CONCLUSION=success RUN_ID=91
+      EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH="$stage" RUN_ACTOR=agenticfactorylabs-loop[bot] RUN_CONCLUSION=success RUN_ID=91
   done
   assert_route "a push to a branch that is no stage is not base churn" none \
     EVENT=workflow_run RUN_EVENT=push RUN_HEAD_BRANCH=chore/not-a-stage RUN_ACTOR=octocat RUN_CONCLUSION=success RUN_ID=91
@@ -1023,9 +1023,9 @@ if [ "$STRATEGY_OK" -eq 1 ]; then
   # clearing the in-flight labels starts nothing either. A label that did route would make
   # every merge a loop.
   assert_route "the merged-stage label this route writes starts nothing" none \
-    EVENT=issues ACTION=labeled "LABEL=${MERGED_STAGE_LABEL_FOR_TEST}" ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42
+    EVENT=issues ACTION=labeled "LABEL=${MERGED_STAGE_LABEL_FOR_TEST}" ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42
   assert_route "clearing the implement label starts nothing" none \
-    EVENT=issues ACTION=unlabeled LABEL=implement ACTOR=personalcorpacc-agentic-loop[bot] EVENT_ISSUE_NUMBER=42
+    EVENT=issues ACTION=unlabeled LABEL=implement ACTOR=agenticfactorylabs-loop[bot] EVENT_ISSUE_NUMBER=42
 
   assert_route "a merge into a branch that is no stage stays with the approval route" bot-approve \
     EVENT=pull_request_target ACTION=closed PR_MERGED=true PR_BASE_REF=chore/not-a-stage EVENT_PR_NUMBER=7

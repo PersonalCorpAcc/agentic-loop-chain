@@ -1,4 +1,4 @@
-# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/forge/load-issue-context/action.yml. Profile digest: 2468b111b54f. Update with software-factory update --force; consumer edits may be overwritten.
+# Managed by @software-factory-dev/loop@0.5.1. Source: payload/actions/forge/load-issue-context/action.yml. Profile digest: 304e4188ca5b. Update with software-factory update --force; consumer edits may be overwritten.
 name: Load issue context
 description: Write issue metadata and comment context to a JSON file.
 inputs:
